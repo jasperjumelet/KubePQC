@@ -17,9 +17,11 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 )
 
@@ -65,17 +67,25 @@ type summary struct {
 	Unknown           int `json:"unknown"`
 }
 
+var trustedRoots *x509.CertPool
+
 func main() {
 	var endpoints endpointList
-	var kubeconfig, namespace, output string
-	var discover, insecure bool
-	var timeout time.Duration
+	var kubeconfig, namespace, output, caFile string
+	var discover, insecure, serve, includePodEndpoints bool
+	var listen string
+	var timeout, interval time.Duration
 
 	fs := flag.NewFlagSet("pqc-audit", flag.ExitOnError)
 	fs.Var(&endpoints, "endpoint", "TLS endpoint (host:port or https://host:port); repeatable")
 	fs.StringVar(&kubeconfig, "kubeconfig", "", "path to kubeconfig (defaults to standard loading rules)")
 	fs.StringVar(&namespace, "namespace", "", "namespace to inspect (all namespaces by default)")
+	fs.StringVar(&caFile, "ca-file", "", "PEM CA bundle trusted in addition to system roots")
 	fs.BoolVar(&discover, "discover", false, "discover Ingresses and TLS Secrets from Kubernetes")
+	fs.BoolVar(&includePodEndpoints, "include-pod-endpoints", false, "probe ready EndpointSlice addresses as well as Services")
+	fs.BoolVar(&serve, "serve", false, "serve a live posture dashboard (implies --discover)")
+	fs.StringVar(&listen, "listen", ":8080", "dashboard listen address when --serve is set")
+	fs.DurationVar(&interval, "scan-interval", 5*time.Minute, "dashboard rescan interval")
 	fs.BoolVar(&insecure, "insecure-skip-verify", false, "do not verify endpoint certificates")
 	fs.DurationVar(&timeout, "timeout", defaultTimeout, "per-handshake timeout")
 	fs.StringVar(&output, "output", "json", "output format: json or text")
@@ -84,6 +94,10 @@ func main() {
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(os.Args[1:])
+	if serve {
+		discover = true
+		includePodEndpoints = true
+	}
 	if len(endpoints) == 0 && !discover {
 		fs.Usage()
 		os.Exit(exitUsage)
@@ -94,6 +108,17 @@ func main() {
 	}
 
 	ctx := context.Background()
+	if serve {
+		if err := serveDashboard(ctx, dashboardConfig{Kubeconfig: kubeconfig, Namespace: namespace, CAFile: caFile, Listen: listen, Interval: interval, Timeout: timeout, Insecure: insecure, IncludePodEndpoints: includePodEndpoints}); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := loadTrustedRoots(caFile); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	findings := make([]finding, 0)
 	for _, endpoint := range endpoints {
 		findings = append(findings, probe(ctx, endpoint, "explicit-endpoint", timeout, insecure))
@@ -103,7 +128,7 @@ func main() {
 		if err != nil {
 			findings = append(findings, failedFinding("kubernetes", "cluster-discovery", err))
 		} else {
-			found, err := discoverCluster(ctx, client, namespace, timeout, insecure)
+			found, err := discoverCluster(ctx, client, namespace, timeout, insecure, includePodEndpoints)
 			findings = append(findings, found...)
 			if err != nil {
 				findings = append(findings, failedFinding("kubernetes", "cluster-discovery", err))
@@ -123,6 +148,11 @@ func main() {
 }
 
 func kubeClient(path string) (kubernetes.Interface, error) {
+	if path == "" {
+		if config, err := rest.InClusterConfig(); err == nil {
+			return kubernetes.NewForConfig(config)
+		}
+	}
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	if path != "" {
 		rules.ExplicitPath = path
@@ -134,7 +164,27 @@ func kubeClient(path string) (kubernetes.Interface, error) {
 	return kubernetes.NewForConfig(config)
 }
 
-func discoverCluster(ctx context.Context, client kubernetes.Interface, namespace string, timeout time.Duration, insecure bool) ([]finding, error) {
+func loadTrustedRoots(path string) error {
+	trustedRoots = nil
+	if path == "" {
+		return nil
+	}
+	pemData, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read CA bundle: %w", err)
+	}
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
+	if ok := pool.AppendCertsFromPEM(pemData); !ok {
+		return fmt.Errorf("CA bundle contains no certificates")
+	}
+	trustedRoots = pool
+	return nil
+}
+
+func discoverCluster(ctx context.Context, client kubernetes.Interface, namespace string, timeout time.Duration, insecure, includePodEndpoints bool) ([]finding, error) {
 	findings := []finding{}
 	secrets, err := client.CoreV1().Secrets(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
@@ -152,6 +202,22 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, namespace
 	for _, ing := range ingresses.Items {
 		findings = append(findings, probeIngress(ctx, ing, timeout, insecure)...)
 	}
+	services, err := client.CoreV1().Services(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return findings, fmt.Errorf("list Services: %w", err)
+	}
+	for _, service := range services.Items {
+		findings = append(findings, probeService(ctx, service, timeout, insecure)...)
+	}
+	if includePodEndpoints {
+		slices, err := client.DiscoveryV1().EndpointSlices(namespace).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return findings, fmt.Errorf("list EndpointSlices: %w", err)
+		}
+		for _, slice := range slices.Items {
+			findings = append(findings, probeEndpointSlice(ctx, slice, timeout, insecure)...)
+		}
+	}
 	return findings, nil
 }
 
@@ -162,6 +228,40 @@ func probeIngress(ctx context.Context, ing networkingv1.Ingress, timeout time.Du
 			continue
 		}
 		results = append(results, probe(ctx, net.JoinHostPort(rule.Host, "443"), "ingress/"+ing.Namespace+"/"+ing.Name, timeout, insecure))
+	}
+	return results
+}
+
+func probeService(ctx context.Context, service corev1.Service, timeout time.Duration, insecure bool) []finding {
+	if service.Spec.ClusterIP == corev1.ClusterIPNone || service.Spec.Type == corev1.ServiceTypeExternalName {
+		return nil
+	}
+	results := []finding{}
+	for _, port := range service.Spec.Ports {
+		if port.Protocol != corev1.ProtocolTCP || port.Port <= 0 {
+			continue
+		}
+		target := net.JoinHostPort(service.Name+"."+service.Namespace+".svc.cluster.local", fmt.Sprint(port.Port))
+		results = append(results, probe(ctx, target, "service/"+service.Namespace+"/"+service.Name, timeout, insecure))
+	}
+	return results
+}
+
+func probeEndpointSlice(ctx context.Context, slice discoveryv1.EndpointSlice, timeout time.Duration, insecure bool) []finding {
+	results := []finding{}
+	for _, endpoint := range slice.Endpoints {
+		if endpoint.Conditions.Ready != nil && !*endpoint.Conditions.Ready {
+			continue
+		}
+		for _, address := range endpoint.Addresses {
+			for _, port := range slice.Ports {
+				if (port.Protocol != nil && *port.Protocol != corev1.ProtocolTCP) || port.Port == nil || *port.Port <= 0 {
+					continue
+				}
+				target := net.JoinHostPort(address, fmt.Sprint(*port.Port))
+				results = append(results, probe(ctx, target, "endpointslice/"+slice.Namespace+"/"+slice.Name, timeout, insecure))
+			}
+		}
 	}
 	return results
 }
@@ -187,7 +287,7 @@ func probe(ctx context.Context, target, source string, timeout time.Duration, in
 		return failedFinding(target, source, err)
 	}
 	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12, InsecureSkipVerify: insecure}) // #nosec G402 -- explicitly requested diagnostic mode.
+	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12, RootCAs: trustedRoots, InsecureSkipVerify: insecure}) // #nosec G402 -- explicitly requested diagnostic mode.
 	if err != nil {
 		return failedFinding(target, source, err)
 	}
@@ -212,7 +312,7 @@ func probe(ctx context.Context, target, source string, timeout time.Duration, in
 func probeHybrid(ctx context.Context, address, serverName string, timeout time.Duration, insecure bool) bool {
 	_ = ctx
 	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}, InsecureSkipVerify: insecure}) // #nosec G402 -- explicitly requested diagnostic mode.
+	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}, RootCAs: trustedRoots, InsecureSkipVerify: insecure}) // #nosec G402 -- explicitly requested diagnostic mode.
 	if err != nil {
 		return false
 	}

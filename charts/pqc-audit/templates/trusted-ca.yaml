@@ -1,0 +1,11 @@
+{{- if .Values.scanner.trustedCABundle }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pqc-audit.fullname" . }}-trusted-ca
+  labels:
+    {{- include "pqc-audit.labels" . | nindent 4 }}
+data:
+  ca.crt: |
+{{ .Values.scanner.trustedCABundle | indent 4 }}
+{{- end }}

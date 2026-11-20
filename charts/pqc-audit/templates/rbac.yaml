@@ -1,0 +1,43 @@
+{{- if .Values.serviceAccount.create }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "pqc-audit.serviceAccountName" . }}
+  labels:
+    {{- include "pqc-audit.labels" . | nindent 4 }}
+automountServiceAccountToken: true
+---
+{{- end }}
+{{- if and .Values.rbac.create .Values.rbac.clusterWide }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "pqc-audit.fullname" . }}
+  labels:
+    {{- include "pqc-audit.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets", "services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "pqc-audit.fullname" . }}
+  labels:
+    {{- include "pqc-audit.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "pqc-audit.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "pqc-audit.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

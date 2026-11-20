@@ -1,0 +1,52 @@
+# Test-only hybrid key-exchange endpoint. It uses a classical certificate, so
+# its expected posture is Hybrid-Ready, not PQC-Ready.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hybrid-tls-demo
+  namespace: pqc-audit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hybrid-tls-demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hybrid-tls-demo
+    spec:
+      containers:
+        - name: server
+          image: pqc-audit:hybrid-demo
+          imagePullPolicy: Never
+          command: ["/pqc-tls-demo"]
+          ports:
+            - name: https
+              containerPort: 8443
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/tls
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: hybrid-tls-demo-server
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hybrid-tls-demo
+  namespace: pqc-audit
+spec:
+  selector:
+    app.kubernetes.io/name: hybrid-tls-demo
+  ports:
+    - name: https
+      port: 443
+      targetPort: https

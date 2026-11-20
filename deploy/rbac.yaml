@@ -1,6 +1,11 @@
 # The scanner reads only the resource types used by --discover. Scope this Role
 # to selected namespaces if cluster-wide discovery is not required.
 apiVersion: v1
+kind: Namespace
+metadata:
+  name: pqc-audit
+---
+apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: pqc-audit
@@ -12,7 +17,10 @@ metadata:
   name: pqc-audit-reader
 rules:
   - apiGroups: [""]
-    resources: ["secrets"]
+    resources: ["secrets", "services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["ingresses"]

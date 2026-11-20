@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pqc-audit
+  namespace: pqc-audit
+  labels:
+    app.kubernetes.io/name: pqc-audit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: pqc-audit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: pqc-audit
+    spec:
+      serviceAccountName: pqc-audit
+      containers:
+        - name: pqc-audit
+          image: pqc-audit:dev
+          imagePullPolicy: Never
+          args:
+            - --serve
+            - --listen=:8080
+            - --scan-interval=2m
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pqc-audit
+  namespace: pqc-audit
+spec:
+  selector:
+    app.kubernetes.io/name: pqc-audit
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
