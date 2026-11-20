@@ -1,26 +1,26 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "pqc-audit.fullname" . }}
+  name: {{ include "kubelattice.fullname" . }}
   labels:
-    {{- include "pqc-audit.labels" . | nindent 4 }}
+    {{- include "kubelattice.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ include "pqc-audit.name" . }}
+      app.kubernetes.io/name: {{ include "kubelattice.name" . }}
       app.kubernetes.io/instance: {{ .Release.Name }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: {{ include "pqc-audit.name" . }}
+        app.kubernetes.io/name: {{ include "kubelattice.name" . }}
         app.kubernetes.io/instance: {{ .Release.Name }}
       {{- with .Values.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
-      serviceAccountName: {{ include "pqc-audit.serviceAccountName" . }}
+      serviceAccountName: {{ include "kubelattice.serviceAccountName" . }}
       securityContext:
         seccompProfile: {type: RuntimeDefault}
       {{- with .Values.image.pullSecrets }}
@@ -28,7 +28,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
-        - name: pqc-audit
+        - name: kubelattice
           image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
@@ -43,7 +43,7 @@ spec:
             - --namespace={{ .Values.scanner.namespace }}
             {{- end }}
             {{- if .Values.scanner.trustedCABundle }}
-            - --ca-file=/var/run/pqc-audit/ca.crt
+            - --ca-file=/var/run/kubelattice/ca.crt
             {{- end }}
           ports:
             - name: http
@@ -65,14 +65,14 @@ spec:
           {{- if .Values.scanner.trustedCABundle }}
           volumeMounts:
             - name: trusted-ca
-              mountPath: /var/run/pqc-audit
+              mountPath: /var/run/kubelattice
               readOnly: true
           {{- end }}
       {{- if .Values.scanner.trustedCABundle }}
       volumes:
         - name: trusted-ca
           configMap:
-            name: {{ include "pqc-audit.fullname" . }}-trusted-ca
+            name: {{ include "kubelattice.fullname" . }}-trusted-ca
       {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:

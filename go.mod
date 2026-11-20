@@ -1,4 +1,4 @@
-module github.com/quantscan/pqc-audit
+module github.com/jasperjumelet/KubeLattice
 
 go 1.24.0
 

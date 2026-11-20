@@ -1,4 +1,4 @@
-// pqc-audit inventories TLS posture in a Kubernetes cluster or at explicit endpoints.
+// kubelattice inventories TLS posture in a Kubernetes cluster or at explicit endpoints.
 package main
 
 import (
@@ -76,7 +76,7 @@ func main() {
 	var listen string
 	var timeout, interval time.Duration
 
-	fs := flag.NewFlagSet("pqc-audit", flag.ExitOnError)
+	fs := flag.NewFlagSet("kubelattice", flag.ExitOnError)
 	fs.Var(&endpoints, "endpoint", "TLS endpoint (host:port or https://host:port); repeatable")
 	fs.StringVar(&kubeconfig, "kubeconfig", "", "path to kubeconfig (defaults to standard loading rules)")
 	fs.StringVar(&namespace, "namespace", "", "namespace to inspect (all namespaces by default)")
@@ -90,7 +90,7 @@ func main() {
 	fs.DurationVar(&timeout, "timeout", defaultTimeout, "per-handshake timeout")
 	fs.StringVar(&output, "output", "json", "output format: json or text")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: pqc-audit [--endpoint host:443]... [--discover] [flags]")
+		fmt.Fprintln(fs.Output(), "Usage: kubelattice [--endpoint host:443]... [--discover] [flags]")
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(os.Args[1:])

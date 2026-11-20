@@ -4,7 +4,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: hybrid-tls-demo
-  namespace: pqc-audit
+  namespace: kubelattice-system
 spec:
   replicas: 1
   selector:
@@ -17,9 +17,9 @@ spec:
     spec:
       containers:
         - name: server
-          image: pqc-audit:hybrid-demo
+          image: kubelattice:hybrid-demo
           imagePullPolicy: Never
-          command: ["/pqc-tls-demo"]
+          command: ["/kubelattice-tls-demo"]
           ports:
             - name: https
               containerPort: 8443
@@ -42,7 +42,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: hybrid-tls-demo
-  namespace: pqc-audit
+  namespace: kubelattice-system
 spec:
   selector:
     app.kubernetes.io/name: hybrid-tls-demo

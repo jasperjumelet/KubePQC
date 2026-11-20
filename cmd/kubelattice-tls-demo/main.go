@@ -26,7 +26,7 @@ func main() {
 		Addr: listen,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			_, _ = fmt.Fprintln(w, "Quantscan hybrid TLS demo")
+			_, _ = fmt.Fprintln(w, "KubeLattice hybrid TLS demo")
 		}),
 		TLSConfig: &tls.Config{
 			MinVersion:       tls.VersionTLS13,

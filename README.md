@@ -1,72 +1,116 @@
-# pqc-audit
+# KubeLattice
 
-`pqc-audit` is an in-cluster-friendly TLS and post-quantum readiness inventory CLI. It makes real TLS handshakes; it never reads private keys or sends certificate material anywhere.
+KubeLattice is a Kubernetes-native TLS and post-quantum readiness inventory. It actively probes discoverable endpoints from inside the cluster and shows the observed cryptographic posture in a local dashboard. It never exports private keys, raw traffic, or Secret values.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the recommended split between the lightweight in-cluster agent and an optional multi-cluster control plane.
+> KubeLattice is an evidence tool, not a guarantee that a workload is secure or quantum-safe. `Hybrid-Ready` confirms hybrid key-exchange capability; it does not imply post-quantum certificate authentication.
 
-## What the MVP does
+## Features
 
-- Probes explicit public or internal TLS endpoints.
-- Optionally discovers Kubernetes `Ingress` objects and TLS `Secret` certificates through the current kubeconfig.
-- Reports negotiated TLS version/cipher, leaf-certificate details and expiry.
-- Tests whether the endpoint accepts Go 1.24's `X25519MLKEM768` hybrid key-exchange group, without claiming the server selected it in its default handshake.
-- Emits machine-readable JSON for a future CRD controller, Prometheus exporter, SARIF/CBOM export, or hosted control plane.
+- Discovers TLS Secrets, Ingresses, ClusterIP Services, and ready EndpointSlice addresses.
+- Makes real TLS handshakes and reports TLS version, cipher suite, certificate information, expiry, and hybrid KEX support.
+- Tests `X25519MLKEM768` support with Go's TLS implementation.
+- Provides a local dashboard, JSON report API, health endpoint, and Prometheus metrics.
+- Runs as a non-root container with read-only RBAC and no required external egress.
 
-## Requirements
+## Quick start with Helm
 
-- Go 1.24+ (the hybrid group is available in Go 1.24).
-- Network access to the target endpoint(s). Kubernetes discovery needs ordinary read access to `secrets` and `ingresses`.
-
-## Run
+KubeLattice is installed as a `ClusterIP` service by default. The standard chart performs cluster-wide, read-only inventory. Review the RBAC permissions before installation.
 
 ```sh
-go run ./cmd/pqc-audit --endpoint https://example.com --output text
-go run ./cmd/pqc-audit --discover --namespace production --output json
+helm upgrade --install kubelattice \
+  oci://ghcr.io/jasperjumelet/charts/kubelattice \
+  --version 0.1.0 \
+  --namespace kubelattice-system \
+  --create-namespace
 ```
 
-For endpoints using an internal CA, either configure the CA in the host trust store or use `--insecure-skip-verify` only for diagnostics.
-
-## Container and RBAC
-
-Build an image with `docker build -t pqc-audit:dev .`. The image runs as non-root and includes CA roots. [deploy/rbac.yaml](deploy/rbac.yaml) is the minimal read-only RBAC baseline for `--discover`; it deliberately grants no write permissions. For a production installation, bind a namespace-scoped `Role` instead when all target workloads live in known namespaces.
-
-## Dashboard and Minikube
-
-The dashboard performs active discovery and probing of Ingresses, TLS Secrets, ClusterIP Services, and ready EndpointSlice addresses. It does not passively inspect every packet, and a failed TLS handshake is shown as `Unknown`, not as proof that an application is insecure.
-
-For Minikube only, build and load the image, then apply the manifests. Always include the explicit context flag:
+Use the local chart during development:
 
 ```sh
-docker build -t pqc-audit:dev .
-minikube image load -p minikube pqc-audit:dev
-kubectl --context=minikube apply -f deploy/rbac.yaml
-kubectl --context=minikube apply -f deploy/dashboard.yaml
-kubectl --context=minikube -n pqc-audit port-forward service/pqc-audit 8080:8080
+helm upgrade --install kubelattice ./charts/kubelattice \
+  --namespace kubelattice-system \
+  --create-namespace \
+  --set image.repository=ghcr.io/jasperjumelet/kubelattice \
+  --set image.tag=0.1.0
 ```
 
-Open `http://localhost:8080`. The API is available at `/api/report` and the health endpoint at `/healthz`.
-
-To validate trusted internal TLS locally, use [deploy/tls-demo.yaml](deploy/tls-demo.yaml) with a private CA mounted into the scanner through `--ca-file`. This test fixture is intentionally separate from the normal dashboard deployment and must never be reused as production PKI.
-
-`deploy/hybrid-tls-demo.yaml` is a separate Go TLS 1.3 test server. When deployed with a certificate signed by the demo CA, it should show as `Hybrid-Ready`; its certificate remains classically signed, so it is not `PQC-Ready`.
-
-## Helm chart
-
-The chart is at `charts/pqc-audit`. Before public release, publish a signed image to the repository named in `values.yaml` (or override `image.repository` and `image.tag`). Install it with:
+Open the dashboard without exposing it externally:
 
 ```sh
-helm upgrade --install pqc-audit ./charts/pqc-audit \
-  --namespace pqc-audit --create-namespace \
-  --set image.repository=ghcr.io/YOUR_ORG/pqc-audit \
-  --set image.tag=YOUR_VERSION
+kubectl -n kubelattice-system port-forward service/kubelattice-kubelattice 8080:8080
 ```
 
-The default chart inventory is cluster-wide and therefore creates a read-only ClusterRole. Restrict it to an approved namespace and provide a namespace-scoped Role/RoleBinding when cluster-wide discovery is not approved. To package a public release, run `helm lint charts/pqc-audit` followed by `helm package charts/pqc-audit`, then publish the resulting `.tgz` to an OCI registry or a chart repository.
+Then visit [http://localhost:8080](http://localhost:8080). The machine-readable endpoints are `/api/report`, `/metrics`, and `/healthz`.
 
-## Classification semantics
+## Configuration
 
-`Hybrid-Ready` means the server completed a TLS 1.3 handshake when `X25519MLKEM768` was the only offered group. Its certificate is usually still classically signed, so this is not full PQC authentication. `PQC-Ready` is reserved for a future certificate-algorithm detector with standardized PQ signature support. `Quantum-Vulnerable` includes TLS 1.2-only endpoints, endpoints rejecting the hybrid group, and classical certificate signatures.
+The default values are in [charts/kubelattice/values.yaml](charts/kubelattice/values.yaml).
 
-## Operator path
+| Value | Default | Purpose |
+| --- | --- | --- |
+| `scanner.scanInterval` | `5m` | Interval between active scans. |
+| `scanner.timeout` | `8s` | Per TLS handshake timeout. |
+| `scanner.includePodEndpoints` | `true` | Probe ready EndpointSlice addresses in addition to Services. |
+| `scanner.trustedCABundle` | empty | Additional PEM CA roots for internal TLS. |
+| `rbac.clusterWide` | `true` | Enables cluster-wide read-only inventory. |
+| `image.repository` / `image.tag` | GHCR / chart version | Container to deploy. |
 
-The next production increment is a Kubebuilder controller that schedules this scanner per Ingress/Secret, writes a namespaced `TLSReadinessReport` status object, and exposes counters. Keep the webhook, remote control plane, and licensing layer separate from the scanner so the community build remains locally verifiable.
+For a namespace-restricted installation, set `rbac.clusterWide=false`, configure `scanner.namespace`, and provide an equivalent namespace-scoped `Role` and `RoleBinding` for the ServiceAccount.
+
+## Internal certificate authorities
+
+KubeLattice validates certificates by default. Do not use `--insecure-skip-verify` outside short-lived diagnostics. Supply a private CA bundle through Helm instead:
+
+```yaml
+scanner:
+  trustedCABundle: |
+    -----BEGIN CERTIFICATE-----
+    ...
+    -----END CERTIFICATE-----
+```
+
+## Prometheus
+
+The dashboard exposes metrics at `/metrics`:
+
+- `kubelattice_findings_total`
+- `kubelattice_readiness_score`
+- `kubelattice_last_scan_timestamp_seconds`
+
+## Post-quantum terminology
+
+`Hybrid-Ready` means an endpoint accepts TLS 1.3 `X25519MLKEM768` hybrid key exchange. This is useful protection against store-now-decrypt-later attacks when it is negotiated.
+
+Most deployed certificates are still RSA or ECDSA signed. A `Hybrid-Ready` endpoint is therefore not fully PQC-authenticated. See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and roadmap.
+
+## Local development
+
+Requirements: Go 1.24+, Docker, Helm, and a Kubernetes cluster for integration testing.
+
+```sh
+go test ./...
+go vet ./...
+helm lint charts/kubelattice
+docker build -t kubelattice:dev .
+go run ./cmd/kubelattice --endpoint example.com:443 --output text
+```
+
+Minikube integration testing is intentionally restricted to the `minikube` context. See [AGENTS.md](AGENTS.md).
+
+## Release process
+
+Publish a multi-architecture image, sign it, package the chart, and publish the chart as an OCI artifact:
+
+```sh
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t ghcr.io/jasperjumelet/kubelattice:0.1.0 --push .
+cosign sign --yes ghcr.io/jasperjumelet/kubelattice:0.1.0
+helm package charts/kubelattice --destination dist
+helm push dist/kubelattice-0.1.0.tgz oci://ghcr.io/jasperjumelet/charts
+```
+
+Before a production release, run the complete CI suite, scan dependencies and images, generate an SBOM, and review the rendered Helm manifests.
+
+## Security
+
+Please report vulnerabilities privately through GitHub Security Advisories for this repository. Do not include private keys, kubeconfigs, or customer endpoint details in public issues.

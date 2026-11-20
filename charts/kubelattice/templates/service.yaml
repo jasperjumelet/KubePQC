@@ -1,13 +1,13 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "pqc-audit.fullname" . }}
+  name: {{ include "kubelattice.fullname" . }}
   labels:
-    {{- include "pqc-audit.labels" . | nindent 4 }}
+    {{- include "kubelattice.labels" . | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   selector:
-    app.kubernetes.io/name: {{ include "pqc-audit.name" . }}
+    app.kubernetes.io/name: {{ include "kubelattice.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
   ports:
     - name: http

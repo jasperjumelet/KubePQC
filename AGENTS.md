@@ -1,8 +1,8 @@
-# Quantscan agent guidelines
+# KubeLattice agent guidelines
 
 ## Purpose
 
-Quantscan is an in-cluster TLS and post-quantum readiness scanner. Prefer small, auditable Go changes that preserve the product's privacy promise: scanning happens locally and private keys, raw traffic, and certificate private material must never be exported or logged.
+KubeLattice is an in-cluster TLS and post-quantum readiness scanner. Prefer small, auditable Go changes that preserve the product's privacy promise: scanning happens locally and private keys, raw traffic, and certificate private material must never be exported or logged.
 
 ## Kubernetes safety: Minikube only
 
@@ -19,7 +19,7 @@ Examples:
 ```sh
 kubectl config current-context
 kubectl --context=minikube get namespaces
-helm --kube-context minikube upgrade --install pqc-audit ./charts/pqc-audit
+helm --kube-context minikube upgrade --install kubelattice ./charts/kubelattice
 ```
 
 Never use context-changing commands such as `kubectl config use-context`. Never list or inspect other contexts (`kubectl config get-contexts`, kubeconfig parsing that reveals them, or equivalent client-go discovery). Do not set or rely on `KUBECONFIG` paths that might select a different context.

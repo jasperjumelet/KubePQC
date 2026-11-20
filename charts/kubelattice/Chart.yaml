@@ -1,12 +1,12 @@
 apiVersion: v2
-name: pqc-audit
+name: kubelattice
 description: In-cluster TLS and post-quantum readiness inventory dashboard
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
 keywords: [tls, post-quantum, kubernetes, security, crypto]
-home: https://github.com/quantscan/pqc-audit
+home: https://github.com/jasperjumelet/KubeLattice
 sources:
-  - https://github.com/quantscan/pqc-audit
+  - https://github.com/jasperjumelet/KubeLattice
 maintainers:
-  - name: Quantscan
+  - name: Jasper Jumelet

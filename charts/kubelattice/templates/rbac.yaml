@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ include "pqc-audit.serviceAccountName" . }}
+  name: {{ include "kubelattice.serviceAccountName" . }}
   labels:
-    {{- include "pqc-audit.labels" . | nindent 4 }}
+    {{- include "kubelattice.labels" . | nindent 4 }}
 automountServiceAccountToken: true
 ---
 {{- end }}
@@ -12,9 +12,9 @@ automountServiceAccountToken: true
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ include "pqc-audit.fullname" . }}
+  name: {{ include "kubelattice.fullname" . }}
   labels:
-    {{- include "pqc-audit.labels" . | nindent 4 }}
+    {{- include "kubelattice.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: ["secrets", "services"]
@@ -29,15 +29,15 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ include "pqc-audit.fullname" . }}
+  name: {{ include "kubelattice.fullname" . }}
   labels:
-    {{- include "pqc-audit.labels" . | nindent 4 }}
+    {{- include "kubelattice.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ include "pqc-audit.fullname" . }}
+  name: {{ include "kubelattice.fullname" . }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "pqc-audit.serviceAccountName" . }}
+    name: {{ include "kubelattice.serviceAccountName" . }}
     namespace: {{ .Release.Namespace }}
 {{- end }}

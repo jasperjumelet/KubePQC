@@ -1,24 +1,24 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: pqc-audit
-  namespace: pqc-audit
+  name: kubelattice
+  namespace: kubelattice-system
   labels:
-    app.kubernetes.io/name: pqc-audit
+    app.kubernetes.io/name: kubelattice
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: pqc-audit
+      app.kubernetes.io/name: kubelattice
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: pqc-audit
+        app.kubernetes.io/name: kubelattice
     spec:
-      serviceAccountName: pqc-audit
+      serviceAccountName: kubelattice
       containers:
-        - name: pqc-audit
-          image: pqc-audit:dev
+        - name: kubelattice
+          image: kubelattice:dev
           imagePullPolicy: Never
           args:
             - --serve
@@ -41,11 +41,11 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: pqc-audit
-  namespace: pqc-audit
+  name: kubelattice
+  namespace: kubelattice-system
 spec:
   selector:
-    app.kubernetes.io/name: pqc-audit
+    app.kubernetes.io/name: kubelattice
   ports:
     - name: http
       port: 8080
