@@ -1,0 +1,5 @@
+make a check at each endpoint with forced X25519MLKEM768 to see verify the hybrid endpoints support pqc
+also make a check at each endpoint with x25519 or secp256r1 to see if fallback is still enabled.
+
+read this https://www.baeldung.com/ops/istio-service-mesh 
+so we need still need to make sure we check the service meshes.

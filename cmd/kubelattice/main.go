@@ -16,10 +16,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jasperjumelet/KubeLattice/internal/tlsprobe"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -33,10 +37,13 @@ const (
 type classification string
 
 const (
-	quantumVulnerable classification = "Quantum-Vulnerable"
-	hybridReady       classification = "Hybrid-Ready"
-	pqcReady          classification = "PQC-Ready"
-	unknown           classification = "Unknown"
+	quantumVulnerable  classification = "Quantum-Vulnerable"
+	hybridReady        classification = "Hybrid-Ready"
+	hybridRequired     classification = "Hybrid-Required"
+	pqcReady           classification = "PQC-Ready"
+	unknown            classification = "Unknown"
+	managedCertificate classification = "Managed-Certificate"
+	meshObserved       classification = "Mesh-Observed"
 )
 
 type finding struct {
@@ -48,23 +55,41 @@ type finding struct {
 	CertificateAlgorithm string         `json:"certificateAlgorithm,omitempty"`
 	CertificateBits      int            `json:"certificateBits,omitempty"`
 	CertificateExpiresAt *time.Time     `json:"certificateExpiresAt,omitempty"`
+	CertTrusted          *bool          `json:"certTrusted,omitempty"`
 	HybridKEXSupported   *bool          `json:"hybridKexSupported,omitempty"`
+	ClassicalKEXFallback *bool          `json:"classicalKexFallback,omitempty"`
+	TLS12Fallback        *bool          `json:"tls12Fallback,omitempty"`
+	HybridKEXRequired    *bool          `json:"hybridKexRequired,omitempty"`
+	OpenPorts            []int          `json:"openPorts,omitempty"`
+	HasPort443           bool           `json:"hasPort443,omitempty"`
 	Severity             string         `json:"severity"`
 	Reasons              []string       `json:"reasons"`
 }
 
+type podPortSummary struct {
+	Target     string `json:"target"`
+	Source     string `json:"source"`
+	OpenPorts  []int  `json:"openPorts"`
+	HasPort443 bool   `json:"hasPort443"`
+}
+
 type report struct {
-	GeneratedAt time.Time `json:"generatedAt"`
-	Score       int       `json:"score"`
-	Summary     summary   `json:"summary"`
-	Findings    []finding `json:"findings"`
+	GeneratedAt   time.Time        `json:"generatedAt"`
+	Score         int              `json:"score"`
+	Summary       summary          `json:"summary"`
+	PortOverview  []podPortSummary `json:"portOverview,omitempty"`
+	Pod443Targets []podPortSummary `json:"pod443Targets,omitempty"`
+	Findings      []finding        `json:"findings"`
 }
 
 type summary struct {
-	PQCReady          int `json:"pqcReady"`
-	HybridReady       int `json:"hybridReady"`
-	QuantumVulnerable int `json:"quantumVulnerable"`
-	Unknown           int `json:"unknown"`
+	PQCReady            int `json:"pqcReady"`
+	HybridReady         int `json:"hybridReady"`
+	HybridRequired      int `json:"hybridRequired"`
+	QuantumVulnerable   int `json:"quantumVulnerable"`
+	Unknown             int `json:"unknown"`
+	ManagedCertificates int `json:"managedCertificates"`
+	MeshObserved        int `json:"meshObserved"`
 }
 
 var trustedRoots *x509.CertPool
@@ -82,11 +107,11 @@ func main() {
 	fs.StringVar(&namespace, "namespace", "", "namespace to inspect (all namespaces by default)")
 	fs.StringVar(&caFile, "ca-file", "", "PEM CA bundle trusted in addition to system roots")
 	fs.BoolVar(&discover, "discover", false, "discover Ingresses and TLS Secrets from Kubernetes")
-	fs.BoolVar(&includePodEndpoints, "include-pod-endpoints", false, "probe ready EndpointSlice addresses as well as Services")
+	fs.BoolVar(&includePodEndpoints, "include-pod-endpoints", false, "scan ready EndpointSlice addresses for open TCP ports")
 	fs.BoolVar(&serve, "serve", false, "serve a live posture dashboard (implies --discover)")
 	fs.StringVar(&listen, "listen", ":8080", "dashboard listen address when --serve is set")
 	fs.DurationVar(&interval, "scan-interval", 5*time.Minute, "dashboard rescan interval")
-	fs.BoolVar(&insecure, "insecure-skip-verify", false, "do not verify endpoint certificates")
+	fs.BoolVar(&insecure, "insecure-skip-verify", false, "suppress untrusted-CA/SAN warnings in reasons")
 	fs.DurationVar(&timeout, "timeout", defaultTimeout, "per-handshake timeout")
 	fs.StringVar(&output, "output", "json", "output format: json or text")
 	fs.Usage = func() {
@@ -109,7 +134,16 @@ func main() {
 
 	ctx := context.Background()
 	if serve {
-		if err := serveDashboard(ctx, dashboardConfig{Kubeconfig: kubeconfig, Namespace: namespace, CAFile: caFile, Listen: listen, Interval: interval, Timeout: timeout, Insecure: insecure, IncludePodEndpoints: includePodEndpoints}); err != nil {
+		if err := serveDashboard(ctx, dashboardConfig{
+			Kubeconfig:          kubeconfig,
+			Namespace:           namespace,
+			CAFile:              caFile,
+			Listen:              listen,
+			Interval:            interval,
+			Timeout:             timeout,
+			Insecure:            insecure,
+			IncludePodEndpoints: includePodEndpoints,
+		}); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
@@ -121,14 +155,17 @@ func main() {
 	}
 	findings := make([]finding, 0)
 	for _, endpoint := range endpoints {
-		findings = append(findings, probe(ctx, endpoint, "explicit-endpoint", timeout, insecure))
+		if f, ok := probe(ctx, endpoint, "explicit-endpoint", timeout, insecure, true, false); ok {
+			findings = append(findings, f)
+		}
 	}
 	if discover {
 		client, err := kubeClient(kubeconfig)
 		if err != nil {
 			findings = append(findings, failedFinding("kubernetes", "cluster-discovery", err))
 		} else {
-			found, err := discoverCluster(ctx, client, namespace, timeout, insecure, includePodEndpoints)
+			dynamicClient, _ := kubeDynamicClient(kubeconfig)
+			found, err := discoverCluster(ctx, client, dynamicClient, namespace, timeout, insecure, includePodEndpoints)
 			findings = append(findings, found...)
 			if err != nil {
 				findings = append(findings, failedFinding("kubernetes", "cluster-discovery", err))
@@ -148,9 +185,25 @@ func main() {
 }
 
 func kubeClient(path string) (kubernetes.Interface, error) {
+	config, err := kubeConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	return kubernetes.NewForConfig(config)
+}
+
+func kubeDynamicClient(path string) (dynamic.Interface, error) {
+	config, err := kubeConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	return dynamic.NewForConfig(config)
+}
+
+func kubeConfig(path string) (*rest.Config, error) {
 	if path == "" {
 		if config, err := rest.InClusterConfig(); err == nil {
-			return kubernetes.NewForConfig(config)
+			return config, nil
 		}
 	}
 	rules := clientcmd.NewDefaultClientConfigLoadingRules()
@@ -161,7 +214,7 @@ func kubeClient(path string) (kubernetes.Interface, error) {
 	if err != nil {
 		return nil, err
 	}
-	return kubernetes.NewForConfig(config)
+	return config, nil
 }
 
 func loadTrustedRoots(path string) error {
@@ -184,7 +237,45 @@ func loadTrustedRoots(path string) error {
 	return nil
 }
 
-func discoverCluster(ctx context.Context, client kubernetes.Interface, namespace string, timeout time.Duration, insecure, includePodEndpoints bool) ([]finding, error) {
+func isIgnoredService(namespace, name string) bool {
+	if name == "kube-dns" || strings.HasPrefix(name, "kube-dns-") || strings.HasPrefix(name, "coredns") {
+		return true
+	}
+	return namespace == "kube-system" && (name == "kube-dns" || strings.Contains(name, "dns"))
+}
+
+func isIgnoredEndpointSlice(slice discoveryv1.EndpointSlice) bool {
+	if slice.Namespace == "kube-system" && (strings.Contains(slice.Name, "kube-dns") || strings.Contains(slice.Name, "coredns")) {
+		return true
+	}
+	if svcName, ok := slice.Labels[discoveryv1.LabelServiceName]; ok {
+		return isIgnoredService(slice.Namespace, svcName)
+	}
+	return false
+}
+
+func isRawIP(host string) bool {
+	cleaned := strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if zoneIdx := strings.IndexByte(cleaned, '%'); zoneIdx != -1 {
+		cleaned = cleaned[:zoneIdx]
+	}
+	return net.ParseIP(cleaned) != nil
+}
+
+func isPlainHTTPPort(port int32, portName string) bool {
+	lowerName := strings.ToLower(portName)
+	if strings.Contains(lowerName, "http") && !strings.Contains(lowerName, "https") {
+		return true
+	}
+	switch port {
+	case 80, 8080, 8000, 3000, 5000:
+		return true
+	default:
+		return false
+	}
+}
+
+func discoverCluster(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, timeout time.Duration, insecure, includePodEndpoints bool) ([]finding, error) {
 	findings := []finding{}
 	secrets, err := client.CoreV1().Secrets(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
@@ -215,24 +306,141 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, namespace
 			return findings, fmt.Errorf("list EndpointSlices: %w", err)
 		}
 		for _, slice := range slices.Items {
-			findings = append(findings, probeEndpointSlice(ctx, slice, timeout, insecure)...)
+			findings = append(findings, probeEndpointSlice(ctx, slice)...)
 		}
 	}
+	findings = append(findings, discoverMeshEvidence(ctx, client, namespace)...)
+	findings = append(findings, discoverCertManagerEvidence(ctx, client, dynamicClient, namespace)...)
+	findings = append(findings, discoverIstioPolicyEvidence(ctx, client, dynamicClient, namespace)...)
 	return findings, nil
+}
+
+// discoverMeshEvidence identifies workloads with known data-plane proxies. It
+// records observed coverage only; a sidecar by itself does not prove STRICT mTLS.
+func discoverMeshEvidence(ctx context.Context, client kubernetes.Interface, namespace string) []finding {
+	pods, err := client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil
+	}
+	findings := []finding{}
+	for _, pod := range pods.Items {
+		mesh := ""
+		for _, container := range pod.Spec.Containers {
+			switch container.Name {
+			case "istio-proxy":
+				mesh = "Istio"
+			case "linkerd-proxy":
+				mesh = "Linkerd"
+			}
+		}
+		if mesh == "" {
+			if _, ok := pod.Annotations["sidecar.istio.io/status"]; ok {
+				mesh = "Istio"
+			}
+		}
+		if mesh == "" {
+			continue
+		}
+		findings = append(findings, finding{
+			Target:         "pod/" + pod.Namespace + "/" + pod.Name,
+			Source:         "service-mesh",
+			Classification: meshObserved,
+			Severity:       "info",
+			Reasons:        []string{mesh + " data-plane proxy observed; inspect mesh policy to confirm mTLS enforcement"},
+		})
+	}
+	return findings
+}
+
+func discoverCertManagerEvidence(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespace string) []finding {
+	if dynamicClient == nil || !hasAPIResource(client, "cert-manager.io/v1", "certificates") {
+		return nil
+	}
+	items, err := dynamicClient.Resource(schema.GroupVersionResource{Group: "cert-manager.io", Version: "v1", Resource: "certificates"}).Namespace(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil
+	}
+	findings := []finding{}
+	for _, item := range items.Items {
+		secretName, _, _ := unstructured.NestedString(item.Object, "spec", "secretName")
+		reason := "cert-manager Certificate discovered"
+		if ready := certificateReadyCondition(item.Object); ready != "" {
+			reason += "; Ready=" + ready
+		}
+		if secretName != "" {
+			reason += "; target Secret=" + secretName
+		}
+		findings = append(findings, finding{Target: "certificate/" + item.GetNamespace() + "/" + item.GetName(), Source: "cert-manager", Classification: managedCertificate, Severity: "info", Reasons: []string{reason}})
+	}
+	return findings
+}
+
+func discoverIstioPolicyEvidence(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespace string) []finding {
+	if dynamicClient == nil || !hasAPIResource(client, "security.istio.io/v1", "peerauthentications") {
+		return nil
+	}
+	items, err := dynamicClient.Resource(schema.GroupVersionResource{Group: "security.istio.io", Version: "v1", Resource: "peerauthentications"}).Namespace(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil
+	}
+	findings := []finding{}
+	for _, item := range items.Items {
+		mode, _, _ := unstructured.NestedString(item.Object, "spec", "mtls", "mode")
+		reason := "Istio PeerAuthentication discovered"
+		if mode != "" {
+			reason += "; mTLS mode=" + mode
+		}
+		findings = append(findings, finding{Target: "peerauthentication/" + item.GetNamespace() + "/" + item.GetName(), Source: "istio-policy", Classification: meshObserved, Severity: "info", Reasons: []string{reason}})
+	}
+	return findings
+}
+
+func hasAPIResource(client kubernetes.Interface, groupVersion, resource string) bool {
+	resources, err := client.Discovery().ServerResourcesForGroupVersion(groupVersion)
+	if err != nil {
+		return false
+	}
+	for _, candidate := range resources.APIResources {
+		if candidate.Name == resource {
+			return true
+		}
+	}
+	return false
+}
+
+func certificateReadyCondition(object map[string]interface{}) string {
+	conditions, _, _ := unstructured.NestedSlice(object, "status", "conditions")
+	for _, raw := range conditions {
+		condition, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		kind, _, _ := unstructured.NestedString(condition, "type")
+		status, _, _ := unstructured.NestedString(condition, "status")
+		if kind == "Ready" {
+			return status
+		}
+	}
+	return ""
 }
 
 func probeIngress(ctx context.Context, ing networkingv1.Ingress, timeout time.Duration, insecure bool) []finding {
 	results := []finding{}
 	for _, rule := range ing.Spec.Rules {
-		if rule.Host == "" {
+		if rule.Host == "" || isRawIP(rule.Host) {
 			continue
 		}
-		results = append(results, probe(ctx, net.JoinHostPort(rule.Host, "443"), "ingress/"+ing.Namespace+"/"+ing.Name, timeout, insecure))
+		if f, ok := probe(ctx, net.JoinHostPort(rule.Host, "443"), "ingress/"+ing.Namespace+"/"+ing.Name, timeout, insecure, true, false); ok {
+			results = append(results, f)
+		}
 	}
 	return results
 }
 
 func probeService(ctx context.Context, service corev1.Service, timeout time.Duration, insecure bool) []finding {
+	if isIgnoredService(service.Namespace, service.Name) {
+		return nil
+	}
 	if service.Spec.ClusterIP == corev1.ClusterIPNone || service.Spec.Type == corev1.ServiceTypeExternalName {
 		return nil
 	}
@@ -241,29 +449,87 @@ func probeService(ctx context.Context, service corev1.Service, timeout time.Dura
 		if port.Protocol != corev1.ProtocolTCP || port.Port <= 0 {
 			continue
 		}
+		if isPlainHTTPPort(port.Port, port.Name) {
+			continue
+		}
 		target := net.JoinHostPort(service.Name+"."+service.Namespace+".svc.cluster.local", fmt.Sprint(port.Port))
-		results = append(results, probe(ctx, target, "service/"+service.Namespace+"/"+service.Name, timeout, insecure))
+		if f, ok := probe(ctx, target, "service/"+service.Namespace+"/"+service.Name, timeout, insecure, false, false); ok {
+			results = append(results, f)
+		}
 	}
 	return results
 }
 
-func probeEndpointSlice(ctx context.Context, slice discoveryv1.EndpointSlice, timeout time.Duration, insecure bool) []finding {
+func probeEndpointSlice(ctx context.Context, slice discoveryv1.EndpointSlice) []finding {
+	if isIgnoredEndpointSlice(slice) {
+		return nil
+	}
 	results := []finding{}
 	for _, endpoint := range slice.Endpoints {
 		if endpoint.Conditions.Ready != nil && !*endpoint.Conditions.Ready {
 			continue
 		}
+		ownerName := slice.Name
+		if endpoint.TargetRef != nil && endpoint.TargetRef.Kind == "Pod" && endpoint.TargetRef.Name != "" {
+			ownerName = endpoint.TargetRef.Name
+		}
+		source := "pod/" + slice.Namespace + "/" + ownerName
+
 		for _, address := range endpoint.Addresses {
-			for _, port := range slice.Ports {
-				if (port.Protocol != nil && *port.Protocol != corev1.ProtocolTCP) || port.Port == nil || *port.Port <= 0 {
-					continue
-				}
-				target := net.JoinHostPort(address, fmt.Sprint(*port.Port))
-				results = append(results, probe(ctx, target, "endpointslice/"+slice.Namespace+"/"+slice.Name, timeout, insecure))
+			if !isRawIP(address) {
+				continue
 			}
+			openPorts := scanOpenTCPPorts(ctx, address, slice.Ports, 2*time.Second)
+			if len(openPorts) == 0 {
+				continue
+			}
+			has443 := false
+			for _, p := range openPorts {
+				if p == 443 {
+					has443 = true
+					break
+				}
+			}
+			results = append(results, finding{
+				Target:         source + " (" + address + ")",
+				Source:         source,
+				Classification: unknown,
+				OpenPorts:      openPorts,
+				HasPort443:     has443,
+				Severity:       "info",
+				Reasons:        []string{fmt.Sprintf("Open TCP ports: %v", openPorts)},
+			})
 		}
 	}
 	return results
+}
+
+func scanOpenTCPPorts(ctx context.Context, host string, ports []discoveryv1.EndpointPort, timeout time.Duration) []int {
+	openSet := make(map[int]struct{})
+	perPortTimeout := timeout / 2
+	if perPortTimeout <= 0 || perPortTimeout > 2*time.Second {
+		perPortTimeout = 2 * time.Second
+	}
+	for _, p := range ports {
+		if (p.Protocol != nil && *p.Protocol != corev1.ProtocolTCP) || p.Port == nil || *p.Port <= 0 {
+			continue
+		}
+		portNum := int(*p.Port)
+		dialCtx, cancel := context.WithTimeout(ctx, perPortTimeout)
+		var d net.Dialer
+		conn, err := d.DialContext(dialCtx, "tcp", net.JoinHostPort(host, fmt.Sprint(portNum)))
+		cancel()
+		if err == nil {
+			_ = conn.Close()
+			openSet[portNum] = struct{}{}
+		}
+	}
+	openPorts := make([]int, 0, len(openSet))
+	for p := range openSet {
+		openPorts = append(openPorts, p)
+	}
+	sort.Ints(openPorts)
+	return openPorts
 }
 
 func inspectSecret(secret corev1.Secret) finding {
@@ -281,46 +547,111 @@ func inspectSecret(secret corev1.Secret) finding {
 	return f
 }
 
-func probe(ctx context.Context, target, source string, timeout time.Duration, insecure bool) finding {
-	address, serverName, err := normalizeEndpoint(target)
-	if err != nil {
-		return failedFinding(target, source, err)
+func verifyPeerChain(certs []*x509.Certificate, serverName string) error {
+	if len(certs) == 0 {
+		return fmt.Errorf("no peer certificates presented")
 	}
-	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS12, RootCAs: trustedRoots, InsecureSkipVerify: insecure}) // #nosec G402 -- explicitly requested diagnostic mode.
+	intermediates := x509.NewCertPool()
+	for _, cert := range certs[1:] {
+		intermediates.AddCert(cert)
+	}
+	roots := trustedRoots
+	if roots == nil {
+		sysPool, err := x509.SystemCertPool()
+		if err == nil && sysPool != nil {
+			roots = sysPool
+		}
+	}
+	_, err := certs[0].Verify(x509.VerifyOptions{
+		DNSName:       serverName,
+		Roots:         roots,
+		Intermediates: intermediates,
+	})
+	return err
+}
+
+func probe(ctx context.Context, target, source string, timeout time.Duration, insecure bool, reportFailure bool, allowRawIP bool) (finding, bool) {
+	address, serverName, err := normalizeEndpoint(target, allowRawIP)
 	if err != nil {
-		return failedFinding(target, source, err)
+		if strings.Contains(err.Error(), "raw IP") {
+			return finding{}, false
+		}
+		if !reportFailure {
+			return finding{}, false
+		}
+		return failedFinding(target, source, err), true
+	}
+	// Dial with InsecureSkipVerify: true so we can still inspect the certificate chain,
+	// TLS version, and X25519MLKEM768 hybrid support even when an internal CA is untrusted.
+	dialer := &net.Dialer{Timeout: timeout}
+	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
+		ServerName:         serverName,
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: true, // #nosec G402 -- inspect TLS/PQC posture on untrusted/internal CAs.
+	})
+	if err != nil {
+		if !reportFailure {
+			return finding{}, false
+		}
+		return failedFinding(target, source, err), true
 	}
 	defer conn.Close()
+
 	state := conn.ConnectionState()
-	f := finding{Target: target, Source: source, TLSVersion: tlsVersion(state.Version), CipherSuite: tls.CipherSuiteName(state.CipherSuite)}
 	if len(state.PeerCertificates) == 0 {
-		return failedFinding(target, source, fmt.Errorf("server sent no certificate"))
+		if !reportFailure {
+			return finding{}, false
+		}
+		return failedFinding(target, source, fmt.Errorf("server sent no certificate")), true
 	}
+
 	cert := state.PeerCertificates[0]
-	f.CertificateAlgorithm, f.CertificateBits = certificateDetails(cert)
+	alg, bits := certificateDetails(cert)
 	expires := cert.NotAfter
-	f.CertificateExpiresAt = &expires
-	hybrid := probeHybrid(ctx, address, serverName, timeout, insecure)
-	f.HybridKEXSupported = &hybrid
-	f.Classification, f.Severity, f.Reasons = evaluateLive(cert, f.CertificateBits, state.Version, hybrid)
-	return f
+	hybrid := probeHybrid(ctx, address, serverName, timeout)
+	classicalFallback := probeClassicalFallback(ctx, address, serverName, timeout)
+	tls12Fallback := probeTLS12Fallback(ctx, address, serverName, timeout)
+	hybridRequired := hybrid && !classicalFallback && !tls12Fallback
+	chainErr := verifyPeerChain(state.PeerCertificates, serverName)
+	trusted := chainErr == nil
+	class, sev, reasons := evaluateLive(cert, bits, state.Version, hybrid, classicalFallback, tls12Fallback, chainErr, insecure)
+
+	return finding{
+		Target:               target,
+		Source:               source,
+		Classification:       class,
+		TLSVersion:           tlsVersion(state.Version),
+		CipherSuite:          tls.CipherSuiteName(state.CipherSuite),
+		CertificateAlgorithm: alg,
+		CertificateBits:      bits,
+		CertificateExpiresAt: &expires,
+		CertTrusted:          &trusted,
+		HybridKEXSupported:   &hybrid,
+		ClassicalKEXFallback: &classicalFallback,
+		TLS12Fallback:        &tls12Fallback,
+		HybridKEXRequired:    &hybridRequired,
+		Severity:             sev,
+		Reasons:              reasons,
+	}, true
 }
 
-// probeHybrid verifies whether a server accepts Go's X25519MLKEM768 hybrid group.
-// A success proves capability, but does not claim the default handshake selected it.
-func probeHybrid(ctx context.Context, address, serverName string, timeout time.Duration, insecure bool) bool {
-	_ = ctx
-	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: serverName, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}, RootCAs: trustedRoots, InsecureSkipVerify: insecure}) // #nosec G402 -- explicitly requested diagnostic mode.
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
+// probeHybrid verifies whether a server accepts Go's X25519MLKEM768 hybrid group,
+// including when signed by an internal CA not present in the trust store.
+func probeHybrid(ctx context.Context, address, serverName string, timeout time.Duration) bool {
+	return tlsprobe.SupportsHybrid(ctx, address, serverName, timeout)
 }
 
-func normalizeEndpoint(raw string) (string, string, error) {
+// probeClassicalFallback offers only X25519 and P-256. A failed probe after a
+// successful forced-hybrid probe is evidence that the endpoint requires hybrid KEX.
+func probeClassicalFallback(ctx context.Context, address, serverName string, timeout time.Duration) bool {
+	return tlsprobe.AllowsClassicalFallback(ctx, address, serverName, timeout)
+}
+
+func probeTLS12Fallback(ctx context.Context, address, serverName string, timeout time.Duration) bool {
+	return tlsprobe.AllowsTLS12(ctx, address, serverName, timeout)
+}
+
+func normalizeEndpoint(raw string, allowRawIP bool) (string, string, error) {
 	value := raw
 	if strings.Contains(value, "://") {
 		u, err := url.Parse(value)
@@ -336,6 +667,9 @@ func normalizeEndpoint(raw string) (string, string, error) {
 	}
 	if host == "" {
 		return "", "", fmt.Errorf("endpoint has no host")
+	}
+	if !allowRawIP && isRawIP(host) {
+		return "", "", fmt.Errorf("raw IP endpoints are ignored")
 	}
 	return net.JoinHostPort(host, port), host, nil
 }
@@ -372,17 +706,27 @@ func certificateDetails(cert *x509.Certificate) (string, int) {
 	}
 }
 
-func evaluateLive(cert *x509.Certificate, bits int, version uint16, hybrid bool) (classification, string, []string) {
+func evaluateLive(cert *x509.Certificate, bits int, version uint16, hybrid, classicalFallback, tls12Fallback bool, chainErr error, insecure bool) (classification, string, []string) {
 	class, severity, reasons := evaluateCertificate(cert, bits)
+	if chainErr != nil && !insecure {
+		reasons = append(reasons, "Certificate trust/SAN check failed (inspected anyway): "+chainErr.Error())
+	}
 	if version < tls.VersionTLS13 {
 		reasons = append(reasons, "TLS 1.3 is required for hybrid PQC key exchange")
 		return quantumVulnerable, "high", reasons
 	}
 	if hybrid {
-		if class == quantumVulnerable {
-			return hybridReady, "medium", append(reasons, "Hybrid X25519MLKEM768 key exchange is supported; certificate signature remains classical")
+		strictness := tlsprobe.DescribeStrictness(hybrid, classicalFallback)
+		if !classicalFallback && !tls12Fallback {
+			return hybridRequired, "medium", append(reasons, "Post-quantum KEX enforcement: enabled; "+strictness+"; certificate signature remains classical")
 		}
-		return hybridReady, "low", append(reasons, "Hybrid X25519MLKEM768 key exchange is supported")
+		if tls12Fallback {
+			return hybridReady, "medium", append(reasons, "Hybrid is supported but TLS 1.2 fallback remains enabled; strict post-quantum KEX enforcement is not active")
+		}
+		if class == quantumVulnerable {
+			return hybridReady, "medium", append(reasons, strictness+"; certificate signature remains classical")
+		}
+		return hybridReady, "low", append(reasons, strictness)
 	}
 	if class == pqcReady {
 		return pqcReady, severity, reasons
@@ -407,6 +751,7 @@ func evaluateCertificate(cert *x509.Certificate, bits int) (classification, stri
 func failedFinding(target, source string, err error) finding {
 	return finding{Target: target, Source: source, Classification: unknown, Severity: "high", Reasons: []string{err.Error()}}
 }
+
 func tlsVersion(version uint16) string {
 	if version == tls.VersionTLS13 {
 		return "TLS 1.3"
@@ -419,28 +764,61 @@ func tlsVersion(version uint16) string {
 
 func buildReport(findings []finding) report {
 	r := report{GeneratedAt: time.Now().UTC(), Findings: findings}
+	seenPods := make(map[string]struct{})
 	for _, f := range findings {
 		switch f.Classification {
 		case pqcReady:
 			r.Summary.PQCReady++
 		case hybridReady:
 			r.Summary.HybridReady++
+		case hybridRequired:
+			r.Summary.HybridRequired++
 		case quantumVulnerable:
 			r.Summary.QuantumVulnerable++
+		case managedCertificate:
+			r.Summary.ManagedCertificates++
+		case meshObserved:
+			r.Summary.MeshObserved++
 		default:
 			r.Summary.Unknown++
 		}
+		if len(f.OpenPorts) > 0 {
+			if _, exists := seenPods[f.Source]; !exists {
+				seenPods[f.Source] = struct{}{}
+				entry := podPortSummary{
+					Target:     f.Target,
+					Source:     f.Source,
+					OpenPorts:  f.OpenPorts,
+					HasPort443: f.HasPort443,
+				}
+				r.PortOverview = append(r.PortOverview, entry)
+				if f.HasPort443 {
+					r.Pod443Targets = append(r.Pod443Targets, entry)
+				}
+			}
+		}
 	}
-	total := len(findings)
+	total := r.Summary.PQCReady + r.Summary.HybridRequired + r.Summary.HybridReady + r.Summary.QuantumVulnerable + r.Summary.Unknown
 	if total > 0 {
-		r.Score = (r.Summary.PQCReady*100 + r.Summary.HybridReady*75) / total
+		r.Score = (r.Summary.PQCReady*100 + r.Summary.HybridRequired*90 + r.Summary.HybridReady*75) / total
 	}
 	return r
 }
+
 func printText(r report) {
 	fmt.Printf("PQC readiness score: %d/100\n", r.Score)
+	if len(r.PortOverview) > 0 {
+		fmt.Println("Targets with open TCP ports:")
+		for _, p := range r.PortOverview {
+			fmt.Printf("  %s open ports: %v\n", p.Source, p.OpenPorts)
+		}
+	}
 	for _, f := range r.Findings {
-		fmt.Printf("%s  %s  %s\n", f.Classification, f.Target, strings.Join(f.Reasons, "; "))
+		portInfo := ""
+		if len(f.OpenPorts) > 0 {
+			portInfo = fmt.Sprintf(" [open ports: %v]", f.OpenPorts)
+		}
+		fmt.Printf("%s  %s%s  %s\n", f.Classification, f.Target, portInfo, strings.Join(f.Reasons, "; "))
 	}
 }
 

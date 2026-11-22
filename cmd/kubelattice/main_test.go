@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -68,5 +69,26 @@ func TestLoadTrustedRoots(t *testing.T) {
 	}
 	if err := loadTrustedRoots(""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEvaluateLiveClassifiesHybridRequired(t *testing.T) {
+	cert := &x509.Certificate{NotAfter: time.Now().Add(time.Hour), PublicKeyAlgorithm: x509.RSA, SignatureAlgorithm: x509.SHA256WithRSA}
+	class, _, reasons := evaluateLive(cert, 2048, tls.VersionTLS13, true, false, false, nil, false)
+	if class != hybridRequired {
+		t.Fatalf("got %q, want %q", class, hybridRequired)
+	}
+	if len(reasons) == 0 || reasons[len(reasons)-1] == "" {
+		t.Fatalf("expected strictness evidence, got %#v", reasons)
+	}
+}
+
+func TestCertificateReadyCondition(t *testing.T) {
+	object := map[string]interface{}{"status": map[string]interface{}{"conditions": []interface{}{
+		map[string]interface{}{"type": "Issuing", "status": "False"},
+		map[string]interface{}{"type": "Ready", "status": "True"},
+	}}}
+	if got := certificateReadyCondition(object); got != "True" {
+		t.Fatalf("got %q", got)
 	}
 }

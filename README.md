@@ -9,6 +9,7 @@ KubeLattice is a Kubernetes-native TLS and post-quantum readiness inventory. It 
 - Discovers TLS Secrets, Ingresses, ClusterIP Services, and ready EndpointSlice addresses.
 - Makes real TLS handshakes and reports TLS version, cipher suite, certificate information, expiry, and hybrid KEX support.
 - Tests `X25519MLKEM768` support with Go's TLS implementation.
+- Distinguishes `Hybrid-Ready` from `Hybrid-Required` by testing classical-only fallback.
 - Provides a local dashboard, JSON report API, health endpoint, and Prometheus metrics.
 - Runs as a non-root container with read-only RBAC and no required external egress.
 
@@ -82,6 +83,8 @@ The dashboard exposes metrics at `/metrics`:
 `Hybrid-Ready` means an endpoint accepts TLS 1.3 `X25519MLKEM768` hybrid key exchange. This is useful protection against store-now-decrypt-later attacks when it is negotiated.
 
 Most deployed certificates are still RSA or ECDSA signed. A `Hybrid-Ready` endpoint is therefore not fully PQC-authenticated. See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and roadmap.
+
+See [docs/evidence-model.md](docs/evidence-model.md) for the exact edge, certificate-trust, cert-manager, and service-mesh evidence semantics.
 
 ## Local development
 

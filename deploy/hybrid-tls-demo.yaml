@@ -20,6 +20,7 @@ spec:
           image: kubelattice:hybrid-demo
           imagePullPolicy: Never
           command: ["/kubelattice-tls-demo"]
+          args: ["--hybrid-required"]
           ports:
             - name: https
               containerPort: 8443
