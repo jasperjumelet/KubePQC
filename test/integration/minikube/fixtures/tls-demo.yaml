@@ -1,5 +1,4 @@
-# Test-only endpoint for validating scanner behavior with an internally trusted CA.
-# Create the tls-demo-server Secret and kubelattice-demo-ca ConfigMap before applying.
+# Test-only endpoint. Create tls-demo-server before applying this fixture.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -12,10 +11,7 @@ data:
       server_name tls-demo.kubelattice-system.svc.cluster.local;
       ssl_certificate /etc/tls/tls.crt;
       ssl_certificate_key /etc/tls/tls.key;
-      location / {
-        default_type text/plain;
-        return 200 "KubeLattice TLS demo\n";
-      }
+      location / { default_type text/plain; return 200 "KubeLattice TLS demo\n"; }
     }
 ---
 apiVersion: apps/v1
@@ -51,6 +47,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
+            readOnlyRootFilesystem: true
             runAsNonRoot: true
       volumes:
         - name: tls

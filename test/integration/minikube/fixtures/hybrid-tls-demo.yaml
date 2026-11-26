@@ -1,5 +1,4 @@
-# Test-only hybrid key-exchange endpoint. It uses a classical certificate, so
-# its expected posture is Hybrid-Ready, not PQC-Ready.
+# Test-only endpoint. Its expected status is Hybrid-Required, not fully PQC-authenticated.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

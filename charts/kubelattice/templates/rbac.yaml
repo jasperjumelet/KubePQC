@@ -19,6 +19,11 @@ rules:
   - apiGroups: [""]
     resources: ["pods", "secrets", "services"]
     verbs: ["get", "list", "watch"]
+  # Needed only to read Cilium's named node-transport configuration object.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["cilium-config"]
+    verbs: ["get"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["ingresses"]
     verbs: ["get", "list", "watch"]
@@ -30,6 +35,9 @@ rules:
     verbs: ["get", "list", "watch"]
   - apiGroups: ["security.istio.io"]
     resources: ["peerauthentications"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumnetworkpolicies", "ciliumclusterwidenetworkpolicies"]
     verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

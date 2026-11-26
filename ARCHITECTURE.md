@@ -22,7 +22,7 @@ Use React for the multi-cluster browser UI. Use Next.js only if its server-rende
 
 1. Replace periodic full-list discovery with informer-driven reconciliation and a `TLSReadinessReport` CRD.
 2. Add bounded, cancellable concurrent probes and per-target rate limits.
-3. Add Gateway API, cert-manager, service-mesh, and QUIC inventory adapters.
+3. Add Gateway API, cert-manager, service-mesh, node-transport/policy, and QUIC inventory adapters. A configuration-based node-transport adapter is present; packet-level transport verification remains a future integration.
 4. Export Prometheus metrics and use authenticated/authorized dashboard access.
 5. Add SBOM, image signing, vulnerability scanning, release provenance, chart tests, and a documented support/security policy.
 6. Add history and policy enforcement only after the core evidence model and false-positive handling are stable.

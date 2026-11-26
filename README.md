@@ -10,6 +10,7 @@ KubeLattice is a Kubernetes-native TLS and post-quantum readiness inventory. It 
 - Makes real TLS handshakes and reports TLS version, cipher suite, certificate information, expiry, and hybrid KEX support.
 - Tests `X25519MLKEM768` support with Go's TLS implementation.
 - Distinguishes `Hybrid-Ready` from `Hybrid-Required` by testing classical-only fallback.
+- Inventories configured node-to-node encryption and workload mutual-authentication policy, clearly separating classical transport encryption from ML-KEM post-quantum evidence.
 - Provides a local dashboard, JSON report API, health endpoint, and Prometheus metrics.
 - Runs as a non-root container with read-only RBAC and no required external egress.
 
@@ -85,6 +86,7 @@ The dashboard exposes metrics at `/metrics`:
 Most deployed certificates are still RSA or ECDSA signed. A `Hybrid-Ready` endpoint is therefore not fully PQC-authenticated. See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and roadmap.
 
 See [docs/evidence-model.md](docs/evidence-model.md) for the exact edge, certificate-trust, cert-manager, and service-mesh evidence semantics.
+See [docs/node-transport-evidence.md](docs/node-transport-evidence.md) for node-transport and workload-authentication evidence semantics.
 
 ## Local development
 
@@ -99,6 +101,20 @@ go run ./cmd/kubelattice --endpoint example.com:443 --output text
 ```
 
 Minikube integration testing is intentionally restricted to the `minikube` context. See [AGENTS.md](AGENTS.md).
+
+### Integration fixtures
+
+All local Kubernetes validation assets live in
+[test/integration/minikube](test/integration/minikube): the scanner dashboard,
+TLS demo workloads, test RBAC, and the Minikube-only validation script. They
+are not installed by Helm and must never be used as production manifests.
+
+```sh
+bash test/integration/minikube/validate.sh
+```
+
+The script refuses to run unless the active context is exactly `minikube` and
+checks that condition before every Kubernetes call.
 
 ## Release process
 
