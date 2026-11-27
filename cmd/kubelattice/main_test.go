@@ -11,6 +11,8 @@ import (
 	"os"
 	"testing"
 	"time"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func TestFirstCertificateParsesPEM(t *testing.T) {
@@ -31,6 +33,37 @@ func TestFirstCertificateParsesPEM(t *testing.T) {
 	}
 	if cert.Subject.CommonName != "test" {
 		t.Fatalf("got %q", cert.Subject.CommonName)
+	}
+}
+
+func TestEvaluatePQCTransportPolicy(t *testing.T) {
+	policy := unstructured.Unstructured{Object: map[string]interface{}{
+		"metadata": map[string]interface{}{"namespace": "payments", "generation": int64(3)},
+		"spec":     map[string]interface{}{},
+	}}
+	hybrid, classical, tls12 := true, false, false
+	status := evaluatePQCTransportPolicy(policy, []finding{{
+		Target: "payments.example:443", Source: "ingress/payments/public", HybridKEXSupported: &hybrid,
+		ClassicalKEXFallback: &classical, TLS12Fallback: &tls12,
+	}}, time.Now())
+	if status["phase"] != "Compliant" || status["checkedTargets"] != int64(1) {
+		t.Fatalf("unexpected status: %#v", status)
+	}
+
+	classical = true
+	status = evaluatePQCTransportPolicy(policy, []finding{{
+		Target: "payments.example:443", Source: "ingress/payments/public", HybridKEXSupported: &hybrid,
+		ClassicalKEXFallback: &classical, TLS12Fallback: &tls12,
+	}}, time.Now())
+	if status["phase"] != "NonCompliant" {
+		t.Fatalf("unexpected status: %#v", status)
+	}
+
+	status = evaluatePQCTransportPolicy(policy, []finding{{
+		Target: "payments.example:443", Source: "ingress/payments/public",
+	}}, time.Now())
+	if status["phase"] != "Unknown" {
+		t.Fatalf("unexpected status: %#v", status)
 	}
 }
 

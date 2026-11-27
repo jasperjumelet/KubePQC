@@ -1,0 +1,68 @@
+# Test-only Linkerd workload pair. The application speaks plain HTTP; Linkerd
+# sidecars provide mutual TLS for the pod-to-pod network hop.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubelattice-mesh-test
+  labels:
+    linkerd.io/inject: enabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mesh-server
+  namespace: kubelattice-mesh-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mesh-server
+  template:
+    metadata:
+      labels:
+        app: mesh-server
+      annotations:
+        linkerd.io/inject: enabled
+    spec:
+      containers:
+        - name: server
+          image: hashicorp/http-echo:1.0.0
+          args: ["-listen=:5678", "-text=KubeLattice Linkerd E2E"]
+          ports:
+            - name: http
+              containerPort: 5678
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mesh-server
+  namespace: kubelattice-mesh-test
+spec:
+  selector:
+    app: mesh-server
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mesh-client
+  namespace: kubelattice-mesh-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mesh-client
+  template:
+    metadata:
+      labels:
+        app: mesh-client
+      annotations:
+        linkerd.io/inject: enabled
+    spec:
+      containers:
+        - name: client
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c", "sleep 3600"]

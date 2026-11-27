@@ -255,6 +255,7 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dynamicCl
 	findings = append(findings, discoverCertManagerEvidence(ctx, client, dynamicClient, namespace)...)
 	findings = append(findings, discoverIstioPolicyEvidence(ctx, client, dynamicClient, namespace)...)
 	findings = append(findings, discoverCiliumEvidence(ctx, client, dynamicClient, namespace)...)
+	reconcilePQCTransportPolicies(ctx, dynamicClient, findings)
 	return findings, nil
 }
 

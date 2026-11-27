@@ -1,21 +1,400 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KubeLattice</title>
-<style>
-:root{--bg:#08101d;--card:#101c2f;--line:#293a55;--text:#eef5ff;--muted:#9eafc8;--blue:#83b8ff;--green:#49d5a0;--amber:#f1c76d;--red:#ff8a81}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -15%,#1d365f,transparent 36%),var(--bg);color:var(--text);font:14px/1.45 Inter,ui-sans-serif,system-ui,sans-serif}.shell{max-width:1480px;margin:auto;padding:26px}.top,.hero,.toolbar{display:flex;justify-content:space-between;gap:18px;align-items:center}.brand{display:flex;gap:11px;align-items:center}.logo{height:37px;width:37px;display:grid;place-items:center;border-radius:10px;background:linear-gradient(135deg,#a4caff,#6179f5);color:#08101d;font-weight:900}.brand h1{font-size:17px;margin:0}.brand p,.muted{color:var(--muted);margin:2px 0 0;font-size:12px}.live{color:var(--muted);font-size:12px}.live i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green);margin-right:7px}.hero{margin:29px 0 19px;align-items:end}.hero h2{font-size:25px;letter-spacing:-.4px;margin:0}.hero p{margin:5px 0 0;color:var(--muted)}.score{text-align:right}.score b{font-size:34px}.score span{color:var(--muted)}.cards{display:grid;grid-template-columns:repeat(6,minmax(120px,1fr));gap:10px;margin-bottom:17px}.card,.panel{background:linear-gradient(145deg,rgba(18,31,52,.96),rgba(13,23,39,.96));border:1px solid var(--line);border-radius:12px}.card{padding:14px}.card label{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.7px}.card strong{font-size:23px;display:block;margin-top:5px}.good{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}.notice{margin:0 0 17px;padding:11px 13px;border:1px solid #2c4a75;border-radius:9px;background:#122845;color:#bdd3f6;font-size:12px}.panel{overflow:hidden}.panel-head{padding:16px;border-bottom:1px solid var(--line)}.panel-head h3{margin:0;font-size:15px}.tabs,.filters{display:flex;gap:7px;flex-wrap:wrap}.tabs{margin-top:14px}.tab,.filter{border:1px solid var(--line);border-radius:7px;padding:6px 10px;color:#c6d4e9;background:#101d30;cursor:pointer;font-size:12px}.tab.active,.filter.active{background:#1a3b66;border-color:#5b91d9;color:white}.toolbar{padding:12px 16px;border-bottom:1px solid var(--line)}input{min-width:260px;background:#091322;border:1px solid var(--line);border-radius:7px;padding:8px 10px;color:var(--text)}.table{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;padding:10px 16px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.55px;border-bottom:1px solid var(--line)}td{padding:12px 16px;vertical-align:top;border-bottom:1px solid rgba(41,58,85,.7)}.target{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:#dceaff}.detail{max-width:470px;color:var(--muted)}.badge{display:inline-flex;padding:3px 7px;border-radius:999px;font-weight:650;white-space:nowrap}.b-good{background:#153c32;color:#70e9b8}.b-warn{background:#47391d;color:#f9d97e}.b-bad{background:#492629;color:#ffafa9}.b-info{background:#263758;color:#b7d0ff}.empty{padding:32px;text-align:center;color:var(--muted)}.foot{padding:12px 16px;color:var(--muted);font-size:12px}@media(max-width:1050px){.cards{grid-template-columns:repeat(3,1fr)}}@media(max-width:700px){.shell{padding:16px}.top,.hero,.toolbar{align-items:stretch;flex-direction:column}.score{text-align:left}.cards{grid-template-columns:repeat(2,1fr)}input{width:100%;min-width:0}}
-</style></head><body><main class="shell"><header class="top"><div class="brand"><div class="logo">K</div><div><h1>KubeLattice</h1><p>Cryptographic posture intelligence</p></div></div><div class="live"><i></i><span id="meta">Loading inventory…</span></div></header>
-<section class="hero"><div><h2>Security posture by traffic path</h2><p>Follow traffic from the public edge, between workloads, and across Kubernetes nodes.</p></div><div class="score"><b id="score">—</b><span> / 100 TLS readiness</span></div></section>
-<section class="cards"><div class="card"><label>Hybrid required</label><strong class="good" id="required">0</strong></div><div class="card"><label>Hybrid ready</label><strong class="warn" id="ready">0</strong></div><div class="card"><label>Needs attention</label><strong class="bad" id="risk">0</strong></div><div class="card"><label>Node-to-node</label><strong id="transport">Not observed</strong></div><div class="card"><label>Pod mutual auth</label><strong id="mutual">0</strong></div><div class="card"><label>Discovered ports</label><strong id="ports">0</strong></div></section>
-<p class="notice">A result applies only to its own traffic path. Edge TLS does not prove pod-to-pod encryption; node-to-node encryption does not prove workload identity. ML-KEM evidence is required before any path is called post-quantum.</p>
-<section class="panel"><div class="panel-head"><h3 id="title">All findings</h3><p class="muted" id="count">Loading…</p><nav class="tabs"><button class="tab active" data-view="ALL">Overview</button><button class="tab" data-view="EDGE">Edge &amp; Ingress</button><button class="tab" data-view="POD">Pod-to-Pod</button><button class="tab" data-view="NODE">Node-to-Node</button><button class="tab" data-view="CERTS">Certificates</button><button class="tab" data-view="DISCOVERY">Discovery &amp; Open Ports</button></nav></div>
-<div class="toolbar"><div class="filters"><button class="filter active" data-filter="ALL">All statuses</button><button class="filter" data-filter="Hybrid-Required">Hybrid required</button><button class="filter" data-filter="Hybrid-Ready">Hybrid ready</button><button class="filter" data-filter="ATTENTION">Needs attention</button></div><input id="search" type="search" placeholder="Search target, source, or evidence"></div>
-<div class="table"><table><thead><tr><th>Status</th><th>Target</th><th>Traffic path</th><th>Crypto posture</th><th>Trust</th><th>Evidence</th></tr></thead><tbody id="rows"></tbody></table></div><div class="foot"><b>Certificates</b> are credentials used by Edge and Pod-to-Pod TLS. <b>Discovery &amp; Open Ports</b> is an inventory of reachable workload ports, not a full network scan. “Not observed” means no supported node-transport adapter was found—not that traffic is proven unencrypted.</div></section></main>
-<script>
-let report={findings:[],portOverview:[]},view='ALL',filter='ALL';const e=id=>document.getElementById(id);const names={ALL:'All findings',EDGE:'Edge & Ingress',POD:'Pod-to-Pod',NODE:'Node-to-Node',CERTS:'Certificates',DISCOVERY:'Discovery & Open Ports'};
-function layer(f){const s=f.source||'';if(s.startsWith('ingress/')||s==='explicit-endpoint')return'EDGE';if(s==='node-transport')return'NODE';if(s==='network-policy'||s==='service-mesh'||s==='istio-policy'||s.startsWith('service/'))return'POD';if(s==='tls-secret'||s==='cert-manager')return'CERTS';if(s.startsWith('pod/'))return'DISCOVERY';return'POD'}
-function badge(c){if(c==='PQC-Ready'||c==='Hybrid-Required')return'b-good';if(c==='Hybrid-Ready'||c==='Node-Transport-Not-Detected')return'b-warn';if(c==='Quantum-Vulnerable'||c==='Node-Transport-Classical'||c==='Unknown')return'b-bad';return'b-info'}
-function attention(c){return ['Quantum-Vulnerable','Unknown','Node-Transport-Classical','Node-Transport-Not-Detected'].includes(c)}
-function textCell(row,value,klass){const d=document.createElement('td');d.textContent=value;d.className=klass||'';row.append(d)}
-function render(){const body=e('rows'),q=e('search').value.trim().toLowerCase();body.replaceChildren();let n=0;for(const f of report.findings||[]){const current=layer(f),evidence=(f.reasons||[]).join('; ');if(view!=='ALL'&&current!==view)continue;if(filter==='ATTENTION'?!attention(f.classification):filter!=='ALL'&&f.classification!==filter)continue;if(q&&!(`${f.target} ${f.source} ${evidence}`.toLowerCase().includes(q)))continue;n++;const row=document.createElement('tr'),status=document.createElement('td'),tag=document.createElement('span');tag.className='badge '+badge(f.classification||'Unknown');tag.textContent=f.classification||'Unknown';status.append(tag);row.append(status);textCell(row,f.target||'—','target');textCell(row,names[current]);const kex=f.hybridKexRequired?'Hybrid required':f.hybridKexSupported?'Hybrid supported':f.classification==='Node-Transport-Classical'?'Classical transport':f.classification==='Node-Transport-Not-Detected'?'Not observed':'—';textCell(row,[f.tlsVersion,kex].filter(Boolean).join(' · '));textCell(row,f.certTrusted===true?'Validated':f.certTrusted===false?'Untrusted / internal':'—');textCell(row,evidence||'—','detail');body.append(row)}if(!n){const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=6;cell.className='empty';cell.textContent=view==='NODE'?'No supported node-to-node transport evidence was found in this cluster.':view==='DISCOVERY'?'No reachable workload ports were recorded from Kubernetes EndpointSlices.':'No findings match this view.';row.append(cell);body.append(row)}e('count').textContent=`${n} of ${(report.findings||[]).length} findings shown`;e('title').textContent=names[view]}
-async function refresh(){try{const r=await fetch('/api/report');report=await r.json();const s=report.summary||{};e('meta').textContent='Last scan '+new Date(report.generatedAt).toLocaleString();e('score').textContent=report.score??0;e('required').textContent=s.hybridRequired??0;e('ready').textContent=s.hybridReady??0;e('risk').textContent=(s.quantumVulnerable??0)+(s.unknown??0);e('transport').textContent=s.nodeTransportClassical?'Classical':s.nodeTransportNotDetected?'Not detected':'Not observed';e('mutual').textContent=s.workloadMutualAuth??0;e('ports').textContent=(report.portOverview||[]).length;render()}catch(_){e('meta').textContent='Unable to load live inventory'}}
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');view=b.dataset.view;render()});document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));b.classList.add('active');filter=b.dataset.filter;render()});e('search').oninput=render;refresh();setInterval(refresh,15000);
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>KubeLattice</title>
+  <link rel="icon" type="image/png" href="kubelattice.png">
+  <style>
+    :root {
+      --bg: #08101d;
+      --card: #101c2f;
+      --line: #293a55;
+      --text: #eef5ff;
+      --muted: #9eafc8;
+      --blue: #83b8ff;
+      --green: #49d5a0;
+      --amber: #f1c76d;
+      --red: #ff8a81;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 80% -15%, #1d365f, transparent 36%), var(--bg);
+      color: var(--text);
+      font: 14px/1.45 Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    .shell { max-width: 1480px; margin: auto; padding: 26px; }
+    .top, .hero, .toolbar {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: center;
+    }
+    .brand { display: flex; gap: 13px; align-items: center; }
+    .logo {
+      height: 44px;
+      width: 44px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .brand h1 { font-size: 17px; margin: 0; }
+    .brand p, .muted { color: var(--muted); margin: 2px 0 0; font-size: 12px; }
+    .live { color: var(--muted); font-size: 12px; }
+    .live i {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      margin-right: 7px;
+    }
+    .hero { margin: 29px 0 19px; align-items: end; }
+    .hero h2 { font-size: 25px; letter-spacing: -0.4px; margin: 0; }
+    .hero p { margin: 5px 0 0; color: var(--muted); }
+    .score { text-align: right; }
+    .score b { font-size: 34px; }
+    .score span { color: var(--muted); }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(120px, 1fr));
+      gap: 10px;
+      margin-bottom: 17px;
+    }
+    .card, .panel {
+      background: linear-gradient(145deg, rgba(18, 31, 52, 0.96), rgba(13, 23, 39, 0.96));
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .card { padding: 14px; }
+    .card label {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+    }
+    .card strong { font-size: 23px; display: block; margin-top: 5px; }
+    .good { color: var(--green); }
+    .warn { color: var(--amber); }
+    .bad { color: var(--red); }
+    .notice {
+      margin: 0 0 17px;
+      padding: 11px 13px;
+      border: 1px solid #2c4a75;
+      border-radius: 9px;
+      background: #122845;
+      color: #bdd3f6;
+      font-size: 12px;
+    }
+    .panel { overflow: hidden; }
+    .panel-head { padding: 16px; border-bottom: 1px solid var(--line); }
+    .panel-head h3 { margin: 0; font-size: 15px; }
+    .tabs, .filters { display: flex; gap: 7px; flex-wrap: wrap; }
+    .tabs { margin-top: 14px; }
+    .tab, .filter {
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 6px 10px;
+      color: #c6d4e9;
+      background: #101d30;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .tab.active, .filter.active {
+      background: #1a3b66;
+      border-color: #5b91d9;
+      color: white;
+    }
+    .toolbar { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    input {
+      min-width: 260px;
+      background: #091322;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 8px 10px;
+      color: var(--text);
+    }
+    .table { overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th {
+      text-align: left;
+      padding: 10px 16px;
+      color: var(--muted);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.55px;
+      border-bottom: 1px solid var(--line);
+    }
+    td {
+      padding: 12px 16px;
+      vertical-align: top;
+      border-bottom: 1px solid rgba(41, 58, 85, 0.7);
+    }
+    .target {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #dceaff;
+    }
+    .detail { max-width: 470px; color: var(--muted); }
+    .badge {
+      display: inline-flex;
+      padding: 3px 7px;
+      border-radius: 999px;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+    .b-good { background: #153c32; color: #70e9b8; }
+    .b-warn { background: #47391d; color: #f9d97e; }
+    .b-bad { background: #492629; color: #ffafa9; }
+    .b-info { background: #263758; color: #b7d0ff; }
+    .empty { padding: 32px; text-align: center; color: var(--muted); }
+    .foot { padding: 12px 16px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 1050px) {
+      .cards { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 700px) {
+      .shell { padding: 16px; }
+      .top, .hero, .toolbar { align-items: stretch; flex-direction: column; }
+      .score { text-align: left; }
+      .cards { grid-template-columns: repeat(2, 1fr); }
+      input { width: 100%; min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="brand">
+        <div class="logo">
+          <img src="kubelattice.png" alt="KubeLattice">
+        </div>
+        <div>
+          <h1>KubeLattice</h1>
+          <p>Cryptographic posture intelligence</p>
+        </div>
+      </div>
+      <div class="live"><i></i><span id="meta">Loading inventory…</span></div>
+    </header>
+
+    <section class="hero">
+      <div>
+        <h2>Security posture by traffic path</h2>
+        <p>Follow traffic from the public edge, between workloads, and across Kubernetes nodes.</p>
+      </div>
+      <div class="score"><b id="score">—</b><span> / 100 TLS readiness</span></div>
+    </section>
+
+    <section class="cards">
+      <div class="card"><label>Hybrid required</label><strong class="good" id="required">0</strong></div>
+      <div class="card"><label>Hybrid ready</label><strong class="warn" id="ready">0</strong></div>
+      <div class="card"><label>Needs attention</label><strong class="bad" id="risk">0</strong></div>
+      <div class="card"><label>Node-to-node</label><strong id="transport">Not observed</strong></div>
+      <div class="card"><label>Pod mutual auth</label><strong id="mutual">0</strong></div>
+      <div class="card"><label>Discovered ports</label><strong id="ports">0</strong></div>
+    </section>
+
+    <p class="notice">
+      A result applies only to its own traffic path. Edge TLS does not prove pod-to-pod encryption; node-to-node encryption does not prove workload identity. ML-KEM evidence is required before any path is called post-quantum.
+    </p>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3 id="title">All findings</h3>
+        <p class="muted" id="count">Loading…</p>
+        <nav class="tabs">
+          <button class="tab active" data-view="ALL">Overview</button>
+          <button class="tab" data-view="EDGE">Edge & Ingress</button>
+          <button class="tab" data-view="POD">Pod-to-Pod</button>
+          <button class="tab" data-view="NODE">Node-to-Node</button>
+          <button class="tab" data-view="CERTS">Certificates</button>
+          <button class="tab" data-view="DISCOVERY">Discovery & Open Ports</button>
+        </nav>
+      </div>
+
+      <div class="toolbar">
+        <div class="filters">
+          <button class="filter active" data-filter="ALL">All statuses</button>
+          <button class="filter" data-filter="Hybrid-Required">Hybrid required</button>
+          <button class="filter" data-filter="Hybrid-Ready">Hybrid ready</button>
+          <button class="filter" data-filter="ATTENTION">Needs attention</button>
+        </div>
+        <input id="search" type="search" placeholder="Search target, source, or evidence">
+      </div>
+
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Target</th>
+              <th>Traffic path</th>
+              <th>Crypto posture</th>
+              <th>Trust</th>
+              <th>Evidence</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+
+      <div class="foot">
+        <b>Certificates</b> are credentials used by Edge and Pod-to-Pod TLS.
+        <b>Discovery & Open Ports</b> is an inventory of reachable workload ports, not a full network scan.
+        “Not observed” means no supported node-transport adapter was found—not that traffic is proven unencrypted.
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let report = { findings: [], portOverview: [] }, view = 'ALL', filter = 'ALL';
+    const e = id => document.getElementById(id);
+    const names = {
+      ALL: 'All findings',
+      EDGE: 'Edge & Ingress',
+      POD: 'Pod-to-Pod',
+      NODE: 'Node-to-Node',
+      CERTS: 'Certificates',
+      DISCOVERY: 'Discovery & Open Ports'
+    };
+
+    function layer(f) {
+      const s = f.source || '';
+      if (s.startsWith('ingress/') || s === 'explicit-endpoint') return 'EDGE';
+      if (s === 'node-transport') return 'NODE';
+      if (s === 'network-policy' || s === 'service-mesh' || s === 'istio-policy' || s.startsWith('service/')) return 'POD';
+      if (s === 'tls-secret' || s === 'cert-manager') return 'CERTS';
+      if (s.startsWith('pod/')) return 'DISCOVERY';
+      return 'POD';
+    }
+
+    function badge(c) {
+      if (c === 'PQC-Ready' || c === 'Hybrid-Required') return 'b-good';
+      if (c === 'Hybrid-Ready' || c === 'Node-Transport-Not-Detected') return 'b-warn';
+      if (c === 'Quantum-Vulnerable' || c === 'Node-Transport-Classical' || c === 'Unknown') return 'b-bad';
+      return 'b-info';
+    }
+
+    function attention(c) {
+      return ['Quantum-Vulnerable', 'Unknown', 'Node-Transport-Classical', 'Node-Transport-Not-Detected'].includes(c);
+    }
+
+    function textCell(row, value, klass) {
+      const d = document.createElement('td');
+      d.textContent = value;
+      d.className = klass || '';
+      row.append(d);
+    }
+
+    function render() {
+      const body = e('rows'), q = e('search').value.trim().toLowerCase();
+      body.replaceChildren();
+      let n = 0;
+
+      for (const f of report.findings || []) {
+        const current = layer(f), evidence = (f.reasons || []).join('; ');
+        if (view !== 'ALL' && current !== view) continue;
+        if (filter === 'ATTENTION' ? !attention(f.classification) : filter !== 'ALL' && f.classification !== filter) continue;
+        if (q && !(`${f.target} ${f.source} ${evidence}`.toLowerCase().includes(q))) continue;
+        n++;
+
+        const row = document.createElement('tr');
+        const status = document.createElement('td');
+        const tag = document.createElement('span');
+        tag.className = 'badge ' + badge(f.classification || 'Unknown');
+        tag.textContent = f.classification || 'Unknown';
+        status.append(tag);
+        row.append(status);
+
+        textCell(row, f.target || '—', 'target');
+        textCell(row, names[current]);
+
+        const kex = f.hybridKexRequired
+          ? 'Hybrid required'
+          : f.hybridKexSupported
+          ? 'Hybrid supported'
+          : f.classification === 'Node-Transport-Classical'
+          ? 'Classical transport'
+          : f.classification === 'Node-Transport-Not-Detected'
+          ? 'Not observed'
+          : '—';
+
+        textCell(row, [f.tlsVersion, kex].filter(Boolean).join(' · '));
+        textCell(row, f.certTrusted === true ? 'Validated' : f.certTrusted === false ? 'Untrusted / internal' : '—');
+        textCell(row, evidence || '—', 'detail');
+        body.append(row);
+      }
+
+      if (!n) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 6;
+        cell.className = 'empty';
+        cell.textContent = view === 'NODE'
+          ? 'No supported node-to-node transport evidence was found in this cluster.'
+          : view === 'DISCOVERY'
+          ? 'No reachable workload ports were recorded from Kubernetes EndpointSlices.'
+          : 'No findings match this view.';
+        row.append(cell);
+        body.append(row);
+      }
+
+      e('count').textContent = `${n} of ${(report.findings || []).length} findings shown`;
+      e('title').textContent = names[view];
+    }
+
+    async function refresh() {
+      try {
+        const r = await fetch('/api/report');
+        report = await r.json();
+        const s = report.summary || {};
+        e('meta').textContent = 'Last scan ' + new Date(report.generatedAt).toLocaleString();
+        e('score').textContent = report.score ?? 0;
+        e('required').textContent = s.hybridRequired ?? 0;
+        e('ready').textContent = s.hybridReady ?? 0;
+        e('risk').textContent = (s.quantumVulnerable ?? 0) + (s.unknown ?? 0);
+        e('transport').textContent = s.nodeTransportClassical
+          ? 'Classical'
+          : s.nodeTransportNotDetected
+          ? 'Not detected'
+          : 'Not observed';
+        e('mutual').textContent = s.workloadMutualAuth ?? 0;
+        e('ports').textContent = (report.portOverview || []).length;
+        render();
+      } catch (_) {
+        e('meta').textContent = 'Unable to load live inventory';
+      }
+    }
+
+    document.querySelectorAll('.tab').forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        view = b.dataset.view;
+        render();
+      };
+    });
+
+    document.querySelectorAll('.filter').forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll('.filter').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        filter = b.dataset.filter;
+        render();
+      };
+    });
+
+    e('search').oninput = render;
+    refresh();
+    setInterval(refresh, 15000);
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@ apiVersion: v2
 name: kubelattice
 description: In-cluster TLS and post-quantum readiness inventory dashboard
 type: application
-version: 0.1.0
+version: 0.1.1
 appVersion: "0.1.0"
 keywords: [tls, post-quantum, kubernetes, security, crypto]
 home: https://github.com/jasperjumelet/KubeLattice

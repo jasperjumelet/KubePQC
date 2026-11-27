@@ -59,6 +59,32 @@ The default values are in [charts/kubelattice/values.yaml](charts/kubelattice/va
 
 For a namespace-restricted installation, set `rbac.clusterWide=false`, configure `scanner.namespace`, and provide an equivalent namespace-scoped `Role` and `RoleBinding` for the ServiceAccount.
 
+## Namespace PQC audit policies
+
+The chart installs the namespaced `PQCTransportPolicy` custom resource. Create
+one in the namespace whose discoverable TLS Ingress and Service endpoints you
+want to assess. KubeLattice writes the latest result to `.status` after each
+scan; this first version is audit-only and never changes or blocks traffic.
+
+Helm installs CRDs when it performs a new chart installation. For an existing
+KubeLattice release, apply the CRD from the chart before upgrading the release;
+Helm deliberately does not upgrade CRDs automatically. Review and apply it in
+your approved cluster-management workflow.
+
+```yaml
+apiVersion: security.kubelattice.io/v1alpha1
+kind: PQCTransportPolicy
+metadata:
+  name: require-hybrid-tls
+  namespace: payments
+spec:
+  requireHybridMLKEM: true
+  rejectClassicalTLS13Fallback: true
+  rejectTLS12Fallback: true
+```
+
+Check it with `kubectl --context=minikube -n payments get pqctransportpolicy require-hybrid-tls -o yaml` in a Minikube test environment. A `Compliant` status means every discovered in-scope endpoint accepted `X25519MLKEM768` and rejected both classical-only TLS 1.3 and TLS 1.2. `Unknown` means one or more in-scope endpoints could not be assessed; `NoTargets` means none were discovered. Neither is a compliant result.
+
 ## Internal certificate authorities
 
 KubeLattice validates certificates by default. Do not use `--insecure-skip-verify` outside short-lived diagnostics. Supply a private CA bundle through Helm instead:

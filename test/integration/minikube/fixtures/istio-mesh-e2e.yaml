@@ -1,0 +1,57 @@
+# Test-only Istio workload pair with strict mesh mTLS.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubelattice-istio-test
+  labels:
+    istio-injection: enabled
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mesh-server
+  namespace: kubelattice-istio-test
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: mesh-server}}
+  template:
+    metadata:
+      labels: {app: mesh-server}
+      annotations: {sidecar.istio.io/inject: "true"}
+    spec:
+      containers:
+        - name: server
+          image: hashicorp/http-echo:1.0.0
+          args: ["-listen=:5678", "-text=KubeLattice Istio E2E"]
+          ports: [{name: http, containerPort: 5678}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mesh-server, namespace: kubelattice-istio-test}
+spec:
+  selector: {app: mesh-server}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mesh-client
+  namespace: kubelattice-istio-test
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: mesh-client}}
+  template:
+    metadata:
+      labels: {app: mesh-client}
+      annotations: {sidecar.istio.io/inject: "true"}
+    spec:
+      containers:
+        - name: client
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c", "sleep 3600"]
+---
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata: {name: default, namespace: kubelattice-istio-test}
+spec:
+  mtls: {mode: STRICT}
