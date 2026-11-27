@@ -15,6 +15,9 @@ import (
 //go:embed dashboard.html
 var dashboardHTML string
 
+//go:embed kubelattice.png
+var dashboardLogoPNG []byte
+
 type dashboardConfig struct {
 	Kubeconfig          string
 	Namespace           string
@@ -84,6 +87,11 @@ func serveDashboard(ctx context.Context, cfg dashboardConfig) error {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = tmpl.Execute(w, nil)
+	})
+	mux.HandleFunc("/kubelattice.png", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(dashboardLogoPNG)
 	})
 	mux.HandleFunc("/api/report", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
