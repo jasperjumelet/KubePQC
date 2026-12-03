@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ include "kubelattice.serviceAccountName" . }}
+  name: {{ include "kubepqc.serviceAccountName" . }}
   labels:
-    {{- include "kubelattice.labels" . | nindent 4 }}
+    {{- include "kubepqc.labels" . | nindent 4 }}
 automountServiceAccountToken: true
 ---
 {{- end }}
@@ -12,9 +12,9 @@ automountServiceAccountToken: true
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ include "kubelattice.fullname" . }}
+  name: {{ include "kubepqc.fullname" . }}
   labels:
-    {{- include "kubelattice.labels" . | nindent 4 }}
+    {{- include "kubepqc.labels" . | nindent 4 }}
 rules:
   - apiGroups: [""]
     resources: ["pods", "secrets", "services"]
@@ -40,25 +40,25 @@ rules:
     resources: ["ciliumnetworkpolicies", "ciliumclusterwidenetworkpolicies"]
     verbs: ["get", "list", "watch"]
   # Reads namespaced PQC audit policies and writes their observed compliance status.
-  - apiGroups: ["security.kubelattice.io"]
+  - apiGroups: ["security.kubepqc.io"]
     resources: ["pqctransportpolicies"]
     verbs: ["get", "list", "watch"]
-  - apiGroups: ["security.kubelattice.io"]
+  - apiGroups: ["security.kubepqc.io"]
     resources: ["pqctransportpolicies/status"]
     verbs: ["get", "update", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ include "kubelattice.fullname" . }}
+  name: {{ include "kubepqc.fullname" . }}
   labels:
-    {{- include "kubelattice.labels" . | nindent 4 }}
+    {{- include "kubepqc.labels" . | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ include "kubelattice.fullname" . }}
+  name: {{ include "kubepqc.fullname" . }}
 subjects:
   - kind: ServiceAccount
-    name: {{ include "kubelattice.serviceAccountName" . }}
+    name: {{ include "kubepqc.serviceAccountName" . }}
     namespace: {{ .Release.Namespace }}
 {{- end }}

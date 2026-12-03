@@ -2,9 +2,9 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "kubelattice.fullname" . }}-trusted-ca
+  name: {{ include "kubepqc.fullname" . }}-trusted-ca
   labels:
-    {{- include "kubelattice.labels" . | nindent 4 }}
+    {{- include "kubepqc.labels" . | nindent 4 }}
 data:
   ca.crt: |
 {{ .Values.scanner.trustedCABundle | indent 4 }}

@@ -1,0 +1,8 @@
+KubePQC
+Copyright 2026 Jasper Jumelet
+
+KubePQC is distributed under the Apache License, Version 2.0. See LICENSE.
+
+This distribution includes third-party dependencies. Their source, copyright,
+and license metadata are recorded in go.mod and in the upstream dependency
+modules. Redistributors must preserve any notices required by those licenses.

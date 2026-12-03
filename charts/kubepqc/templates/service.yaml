@@ -1,13 +1,13 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "kubelattice.fullname" . }}
+  name: {{ include "kubepqc.fullname" . }}
   labels:
-    {{- include "kubelattice.labels" . | nindent 4 }}
+    {{- include "kubepqc.labels" . | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   selector:
-    app.kubernetes.io/name: {{ include "kubelattice.name" . }}
+    app.kubernetes.io/name: {{ include "kubepqc.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}
   ports:
     - name: http

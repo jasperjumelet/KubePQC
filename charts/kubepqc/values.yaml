@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/jasperjumelet/kubelattice
+  repository: ghcr.io/jasperjumelet/kubepqc
   tag: ""
   pullPolicy: IfNotPresent
   pullSecrets: []

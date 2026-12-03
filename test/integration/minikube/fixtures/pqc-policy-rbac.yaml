@@ -3,24 +3,24 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: kubelattice-pqc-policy-test
+  name: kubepqc-pqc-policy-test
 rules:
-  - apiGroups: ["security.kubelattice.io"]
+  - apiGroups: ["security.kubepqc.io"]
     resources: ["pqctransportpolicies"]
     verbs: ["get", "list", "watch"]
-  - apiGroups: ["security.kubelattice.io"]
+  - apiGroups: ["security.kubepqc.io"]
     resources: ["pqctransportpolicies/status"]
     verbs: ["get", "update", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: kubelattice-pqc-policy-test
+  name: kubepqc-pqc-policy-test
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: kubelattice-pqc-policy-test
+  name: kubepqc-pqc-policy-test
 subjects:
   - kind: ServiceAccount
-    name: kubelattice
-    namespace: kubelattice-system
+    name: kubepqc
+    namespace: kubepqc-system

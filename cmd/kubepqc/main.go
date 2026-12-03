@@ -1,4 +1,4 @@
-// kubelattice inventories TLS posture in a Kubernetes cluster or at explicit endpoints.
+// kubepqc inventories TLS posture in a Kubernetes cluster or at explicit endpoints.
 package main
 
 import (
@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jasperjumelet/KubeLattice/internal/tlsprobe"
+	"github.com/jasperjumelet/kubepqc/internal/tlsprobe"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -43,7 +43,7 @@ func main() {
 	var listen string
 	var timeout, interval time.Duration
 
-	fs := flag.NewFlagSet("kubelattice", flag.ExitOnError)
+	fs := flag.NewFlagSet("kubepqc", flag.ExitOnError)
 	fs.Var(&endpoints, "endpoint", "TLS endpoint (host:port or https://host:port); repeatable")
 	fs.StringVar(&kubeconfig, "kubeconfig", "", "path to kubeconfig (defaults to standard loading rules)")
 	fs.StringVar(&namespace, "namespace", "", "namespace to inspect (all namespaces by default)")
@@ -57,7 +57,7 @@ func main() {
 	fs.DurationVar(&timeout, "timeout", defaultTimeout, "per-handshake timeout")
 	fs.StringVar(&output, "output", "json", "output format: json or text")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: kubelattice [--endpoint host:443]... [--discover] [flags]")
+		fmt.Fprintln(fs.Output(), "Usage: kubepqc [--endpoint host:443]... [--discover] [flags]")
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(os.Args[1:])

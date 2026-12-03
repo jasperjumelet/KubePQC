@@ -1,4 +1,4 @@
-module github.com/jasperjumelet/KubeLattice
+module github.com/jasperjumelet/kubepqc
 
 go 1.24.0
 

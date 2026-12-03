@@ -1,11 +1,11 @@
-# The existing hybrid-tls-demo Service in kubelattice-system is expected to
+# The existing hybrid-tls-demo Service in kubepqc-system is expected to
 # satisfy this policy: it accepts X25519MLKEM768 and rejects classical/TLS 1.2
 # fallback.
-apiVersion: security.kubelattice.io/v1alpha1
+apiVersion: security.kubepqc.io/v1alpha1
 kind: PQCTransportPolicy
 metadata:
   name: hybrid-required
-  namespace: kubelattice-system
+  namespace: kubepqc-system
 spec:
   requireHybridMLKEM: true
   rejectClassicalTLS13Fallback: true

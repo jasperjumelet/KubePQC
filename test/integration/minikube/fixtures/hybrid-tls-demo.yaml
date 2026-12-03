@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: hybrid-tls-demo
-  namespace: kubelattice-system
+  namespace: kubepqc-system
 spec:
   replicas: 1
   selector:
@@ -16,9 +16,9 @@ spec:
     spec:
       containers:
         - name: server
-          image: kubelattice:hybrid-demo
+          image: kubepqc:hybrid-demo
           imagePullPolicy: Never
-          command: ["/kubelattice-tls-demo"]
+          command: ["/kubepqc-tls-demo"]
           args: ["--hybrid-required"]
           ports:
             - name: https
@@ -42,7 +42,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: hybrid-tls-demo
-  namespace: kubelattice-system
+  namespace: kubepqc-system
 spec:
   selector:
     app.kubernetes.io/name: hybrid-tls-demo

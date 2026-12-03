@@ -3,22 +3,22 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: tls-demo-nginx
-  namespace: kubelattice-system
+  namespace: kubepqc-system
 data:
   default.conf: |
     server {
       listen 8443 ssl;
-      server_name tls-demo.kubelattice-system.svc.cluster.local;
+      server_name tls-demo.kubepqc-system.svc.cluster.local;
       ssl_certificate /etc/tls/tls.crt;
       ssl_certificate_key /etc/tls/tls.key;
-      location / { default_type text/plain; return 200 "KubeLattice TLS demo\n"; }
+      location / { default_type text/plain; return 200 "KubePQC TLS demo\n"; }
     }
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: tls-demo
-  namespace: kubelattice-system
+  namespace: kubepqc-system
 spec:
   replicas: 1
   selector:
@@ -61,7 +61,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: tls-demo
-  namespace: kubelattice-system
+  namespace: kubepqc-system
 spec:
   selector:
     app.kubernetes.io/name: tls-demo

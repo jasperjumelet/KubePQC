@@ -1,0 +1,19 @@
+apiVersion: v2
+name: kubepqc
+description: In-cluster TLS and post-quantum readiness inventory dashboard
+type: application
+version: 0.1.1
+appVersion: "0.1.0"
+keywords: [tls, post-quantum, kubernetes, security, crypto]
+home: https://github.com/jasperjumelet/kubepqc
+sources:
+  - https://github.com/jasperjumelet/kubepqc
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: source
+      url: https://github.com/jasperjumelet/kubepqc
+    - name: security
+      url: https://github.com/jasperjumelet/kubepqc/security/policy
+maintainers:
+  - name: Jasper Jumelet

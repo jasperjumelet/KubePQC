@@ -1,8 +1,12 @@
-# KubeLattice
+# KubePQC
 
-KubeLattice is a Kubernetes-native TLS and post-quantum readiness inventory. It actively probes discoverable endpoints from inside the cluster and shows the observed cryptographic posture in a local dashboard. It never exports private keys, raw traffic, or Secret values.
+KubePQC is a Kubernetes-native TLS and post-quantum readiness inventory. It actively probes discoverable endpoints from inside the cluster and shows the observed cryptographic posture in a local dashboard. It never exports private keys, raw traffic, or Secret values.
 
-> KubeLattice is an evidence tool, not a guarantee that a workload is secure or quantum-safe. `Hybrid-Ready` confirms hybrid key-exchange capability; it does not imply post-quantum certificate authentication.
+KubePQC is open source under the [Apache-2.0 License](LICENSE). Community
+standards and reporting paths are in [CONTRIBUTING.md](CONTRIBUTING.md),
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [SECURITY.md](SECURITY.md).
+
+> KubePQC is an evidence tool, not a guarantee that a workload is secure or quantum-safe. `Hybrid-Ready` confirms hybrid key-exchange capability; it does not imply post-quantum certificate authentication.
 
 ## Features
 
@@ -16,37 +20,37 @@ KubeLattice is a Kubernetes-native TLS and post-quantum readiness inventory. It 
 
 ## Quick start with Helm
 
-KubeLattice is installed as a `ClusterIP` service by default. The standard chart performs cluster-wide, read-only inventory. Review the RBAC permissions before installation.
+KubePQC is installed as a `ClusterIP` service by default. The standard chart performs cluster-wide, read-only inventory. Review the RBAC permissions before installation.
 
 ```sh
-helm upgrade --install kubelattice \
-  oci://ghcr.io/jasperjumelet/charts/kubelattice \
+helm upgrade --install kubepqc \
+  oci://ghcr.io/jasperjumelet/charts/kubepqc \
   --version 0.1.0 \
-  --namespace kubelattice-system \
+  --namespace kubepqc-system \
   --create-namespace
 ```
 
 Use the local chart during development:
 
 ```sh
-helm upgrade --install kubelattice ./charts/kubelattice \
-  --namespace kubelattice-system \
+helm upgrade --install kubepqc ./charts/kubepqc \
+  --namespace kubepqc-system \
   --create-namespace \
-  --set image.repository=ghcr.io/jasperjumelet/kubelattice \
+  --set image.repository=ghcr.io/jasperjumelet/kubepqc \
   --set image.tag=0.1.0
 ```
 
 Open the dashboard without exposing it externally:
 
 ```sh
-kubectl -n kubelattice-system port-forward service/kubelattice-kubelattice 8080:8080
+kubectl -n kubepqc-system port-forward service/kubepqc-kubepqc 8080:8080
 ```
 
 Then visit [http://localhost:8080](http://localhost:8080). The machine-readable endpoints are `/api/report`, `/metrics`, and `/healthz`.
 
 ## Configuration
 
-The default values are in [charts/kubelattice/values.yaml](charts/kubelattice/values.yaml).
+The default values are in [charts/kubepqc/values.yaml](charts/kubepqc/values.yaml).
 
 | Value | Default | Purpose |
 | --- | --- | --- |
@@ -63,16 +67,16 @@ For a namespace-restricted installation, set `rbac.clusterWide=false`, configure
 
 The chart installs the namespaced `PQCTransportPolicy` custom resource. Create
 one in the namespace whose discoverable TLS Ingress and Service endpoints you
-want to assess. KubeLattice writes the latest result to `.status` after each
+want to assess. KubePQC writes the latest result to `.status` after each
 scan; this first version is audit-only and never changes or blocks traffic.
 
 Helm installs CRDs when it performs a new chart installation. For an existing
-KubeLattice release, apply the CRD from the chart before upgrading the release;
+KubePQC release, apply the CRD from the chart before upgrading the release;
 Helm deliberately does not upgrade CRDs automatically. Review and apply it in
 your approved cluster-management workflow.
 
 ```yaml
-apiVersion: security.kubelattice.io/v1alpha1
+apiVersion: security.kubepqc.io/v1alpha1
 kind: PQCTransportPolicy
 metadata:
   name: require-hybrid-tls
@@ -87,7 +91,7 @@ Check it with `kubectl --context=minikube -n payments get pqctransportpolicy req
 
 ## Internal certificate authorities
 
-KubeLattice validates certificates by default. Do not use `--insecure-skip-verify` outside short-lived diagnostics. Supply a private CA bundle through Helm instead:
+KubePQC validates certificates by default. Do not use `--insecure-skip-verify` outside short-lived diagnostics. Supply a private CA bundle through Helm instead:
 
 ```yaml
 scanner:
@@ -101,9 +105,9 @@ scanner:
 
 The dashboard exposes metrics at `/metrics`:
 
-- `kubelattice_findings_total`
-- `kubelattice_readiness_score`
-- `kubelattice_last_scan_timestamp_seconds`
+- `kubepqc_findings_total`
+- `kubepqc_readiness_score`
+- `kubepqc_last_scan_timestamp_seconds`
 
 ## Post-quantum terminology
 
@@ -113,6 +117,8 @@ Most deployed certificates are still RSA or ECDSA signed. A `Hybrid-Ready` endpo
 
 See [docs/evidence-model.md](docs/evidence-model.md) for the exact edge, certificate-trust, cert-manager, and service-mesh evidence semantics.
 See [docs/node-transport-evidence.md](docs/node-transport-evidence.md) for node-transport and workload-authentication evidence semantics.
+See [ROADMAP.md](ROADMAP.md) for the current delivery plan and explicit
+non-goals.
 
 ## Local development
 
@@ -121,9 +127,9 @@ Requirements: Go 1.24+, Docker, Helm, and a Kubernetes cluster for integration t
 ```sh
 go test ./...
 go vet ./...
-helm lint charts/kubelattice
-docker build -t kubelattice:dev .
-go run ./cmd/kubelattice --endpoint example.com:443 --output text
+helm lint charts/kubepqc
+docker build -t kubepqc:dev .
+go run ./cmd/kubepqc --endpoint example.com:443 --output text
 ```
 
 Minikube integration testing is intentionally restricted to the `minikube` context. See [AGENTS.md](AGENTS.md).
@@ -148,13 +154,24 @@ Publish a multi-architecture image, sign it, package the chart, and publish the 
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/jasperjumelet/kubelattice:0.1.0 --push .
-cosign sign --yes ghcr.io/jasperjumelet/kubelattice:0.1.0
-helm package charts/kubelattice --destination dist
-helm push dist/kubelattice-0.1.0.tgz oci://ghcr.io/jasperjumelet/charts
+  -t ghcr.io/jasperjumelet/kubepqc:0.1.0 --push .
+cosign sign --yes ghcr.io/jasperjumelet/kubepqc:0.1.0
+helm package charts/kubepqc --destination dist
+helm push dist/kubepqc-0.1.0.tgz oci://ghcr.io/jasperjumelet/charts
 ```
 
 Before a production release, run the complete CI suite, scan dependencies and images, generate an SBOM, and review the rendered Helm manifests.
+
+For the public GHCR OCI chart workflow, package visibility setup, versioning,
+and Artifact Hub discovery, see [docs/publishing-helm-chart.md](docs/publishing-helm-chart.md).
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md): it
+explains the local checks, Minikube-only integration boundary, pull-request
+expectations, evidence-model requirements, and the project's data-handling
+rules. Please report vulnerabilities privately under [SECURITY.md](SECURITY.md)
+rather than in a public issue.
 
 ## Security
 

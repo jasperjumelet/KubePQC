@@ -1,8 +1,8 @@
 # Minikube integration validation
 
-This directory contains every Kubernetes workload used to validate KubeLattice
+This directory contains every Kubernetes workload used to validate KubePQC
 locally. They are test fixtures, not chart templates or production deployment
-assets. The chart in `charts/kubelattice` remains the supported installation
+assets. The chart in `charts/kubepqc` remains the supported installation
 method.
 
 ## Safety boundary
@@ -31,7 +31,7 @@ bash test/integration/minikube/validate.sh
 
 The script first checks API readiness. It then applies the read-only scanner
 RBAC and fixtures. It does not install or modify a CNI, service mesh, cloud
-network configuration, or any workload outside `kubelattice-system`.
+network configuration, or any workload outside `kubepqc-system`.
 
 ## Node transport interpretation
 

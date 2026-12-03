@@ -13,7 +13,7 @@ import (
 )
 
 var pqcTransportPolicyGVR = schema.GroupVersionResource{
-	Group: "security.kubelattice.io", Version: "v1alpha1", Resource: "pqctransportpolicies",
+	Group: "security.kubepqc.io", Version: "v1alpha1", Resource: "pqctransportpolicies",
 }
 
 // reconcilePQCTransportPolicies evaluates namespaced policies from the latest

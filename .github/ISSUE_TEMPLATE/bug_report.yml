@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible problem without sensitive data.
+title: "bug: "
+labels: [bug]
+body:
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What happened?
+      description: Do not include credentials, private keys, Secret values, kubeconfigs, raw traffic, or customer endpoints.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KubePQC version or commit
+    validations:
+      required: true

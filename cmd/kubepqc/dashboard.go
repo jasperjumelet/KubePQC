@@ -15,7 +15,7 @@ import (
 //go:embed dashboard.html
 var dashboardHTML string
 
-//go:embed kubelattice.png
+//go:embed kubepqc.png
 var dashboardLogoPNG []byte
 
 type dashboardConfig struct {
@@ -88,7 +88,7 @@ func serveDashboard(ctx context.Context, cfg dashboardConfig) error {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_ = tmpl.Execute(w, nil)
 	})
-	mux.HandleFunc("/kubelattice.png", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/kubepqc.png", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(dashboardLogoPNG)
@@ -114,20 +114,20 @@ func serveDashboard(ctx context.Context, cfg dashboardConfig) error {
 
 func writeMetrics(w http.ResponseWriter, report report) {
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-	fmt.Fprintln(w, "# HELP kubelattice_readiness_score PQC readiness score (0-100)")
-	fmt.Fprintln(w, "# TYPE kubelattice_readiness_score gauge")
-	fmt.Fprintf(w, "kubelattice_readiness_score %d\n", report.Score)
-	fmt.Fprintln(w, "# HELP kubelattice_findings_total Findings by classification")
-	fmt.Fprintln(w, "# TYPE kubelattice_findings_total gauge")
+	fmt.Fprintln(w, "# HELP kubepqc_readiness_score PQC readiness score (0-100)")
+	fmt.Fprintln(w, "# TYPE kubepqc_readiness_score gauge")
+	fmt.Fprintf(w, "kubepqc_readiness_score %d\n", report.Score)
+	fmt.Fprintln(w, "# HELP kubepqc_findings_total Findings by classification")
+	fmt.Fprintln(w, "# TYPE kubepqc_findings_total gauge")
 	for _, metric := range []struct {
 		name  string
 		value int
 	}{
 		{"PQC-Ready", report.Summary.PQCReady}, {"Hybrid-Required", report.Summary.HybridRequired}, {"Hybrid-Ready", report.Summary.HybridReady}, {"Quantum-Vulnerable", report.Summary.QuantumVulnerable}, {"Unknown", report.Summary.Unknown}, {"Managed-Certificate", report.Summary.ManagedCertificates}, {"Mesh-Observed", report.Summary.MeshObserved}, {"Node-Transport-Classical", report.Summary.NodeTransportClassical}, {"Node-Transport-Not-Detected", report.Summary.NodeTransportNotDetected}, {"Workload-Mutual-Auth-Observed", report.Summary.WorkloadMutualAuth},
 	} {
-		fmt.Fprintf(w, "kubelattice_findings_total{classification=\"%s\"} %d\n", metric.name, metric.value)
+		fmt.Fprintf(w, "kubepqc_findings_total{classification=\"%s\"} %d\n", metric.name, metric.value)
 	}
-	fmt.Fprintln(w, "# HELP kubelattice_open_port_targets_total Targets with open TCP ports detected")
-	fmt.Fprintln(w, "# TYPE kubelattice_open_port_targets_total gauge")
-	fmt.Fprintf(w, "kubelattice_open_port_targets_total %d\n", len(report.PortOverview))
+	fmt.Fprintln(w, "# HELP kubepqc_open_port_targets_total Targets with open TCP ports detected")
+	fmt.Fprintln(w, "# TYPE kubepqc_open_port_targets_total gauge")
+	fmt.Fprintf(w, "kubepqc_open_port_targets_total %d\n", len(report.PortOverview))
 }
