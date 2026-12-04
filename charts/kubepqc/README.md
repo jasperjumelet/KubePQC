@@ -1,5 +1,7 @@
 # KubePQC
 
+**Chart version:** `0.1.1` · **License:** [Apache-2.0](https://github.com/jasperjumelet/kubepqc/blob/main/LICENSE) · **Security:** [report vulnerabilities privately](https://github.com/jasperjumelet/kubepqc/security/policy)
+
 KubePQC is an in-cluster TLS and post-quantum readiness scanner. It discovers
 TLS-relevant Kubernetes resources, performs local TLS capability probes, and
 provides a dashboard, JSON report API, and Prometheus metrics. It does not
