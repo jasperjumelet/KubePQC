@@ -1,9 +1,9 @@
 # KubePQC
 
-[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/kubepqc)](https://artifacthub.io/packages/search?repo=kubepqc)
-[![Helm chart version](https://img.shields.io/badge/Helm%20Chart-0.1.1-0F1689?logo=helm&logoColor=white)](https://artifacthub.io/packages/helm/kubepqc/kubepqc)
-[![License](https://img.shields.io/badge/License-Apache--2.0-D22128?logo=apache&logoColor=white)](LICENSE)
-[![Security policy](https://img.shields.io/badge/Security-Policy-2EA44F?logo=github&logoColor=white)](SECURITY.md)
+[![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/kubepqc&style=flat-square)](https://artifacthub.io/packages/search?repo=kubepqc)
+[![Helm chart version](https://img.shields.io/badge/Helm%20Chart-0.1.1-0F1689?style=flat-square&logo=helm&logoColor=white)](https://artifacthub.io/packages/helm/kubepqc/kubepqc)
+[![License](https://img.shields.io/badge/License-Apache--2.0-D97706?style=flat-square&logo=apache&logoColor=white)](LICENSE)
+[![Security policy](https://img.shields.io/badge/Security-Policy-16A34A?style=flat-square&logo=github&logoColor=white)](SECURITY.md)
 
 <!-- release-version: 0.1.1 -->
 
