@@ -26,19 +26,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: azure/setup-helm@v4
+      - name: Check release version consistency
+        run: make check-version
       - name: Verify tag matches chart version
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          test "${TAG#v}" = "$(helm show chart charts/kubepqc | awk '/^version:/{print $2}')"
+          test "${TAG#v}" = "$(tr -d '\r\n' < version.txt)"
       - name: Build and push image
         env:
           TAG: ${{ github.ref_name }}
         run: |
           docker buildx build --platform linux/amd64,linux/arm64 \
-            --tag "$REGISTRY/$IMAGE_NAME:${TAG#v}" --push .
+            --build-arg VERSION="${TAG#v}" --tag "$REGISTRY/$IMAGE_NAME:${TAG#v}" --push .
       - name: Package and push chart
         run: |
-          mkdir -p dist
-          helm package charts/kubepqc --destination dist
+          make package
           helm push dist/kubepqc-*.tgz "$CHART_REPOSITORY"

@@ -36,10 +36,13 @@ const (
 
 var trustedRoots *x509.CertPool
 
+// buildVersion is set from version.txt by the release build.
+var buildVersion = "dev"
+
 func main() {
 	var endpoints endpointList
 	var kubeconfig, namespace, output, caFile string
-	var discover, insecure, serve, includePodEndpoints bool
+	var discover, insecure, serve, includePodEndpoints, showVersion bool
 	var listen string
 	var timeout, interval time.Duration
 
@@ -51,6 +54,7 @@ func main() {
 	fs.BoolVar(&discover, "discover", false, "discover Ingresses and TLS Secrets from Kubernetes")
 	fs.BoolVar(&includePodEndpoints, "include-pod-endpoints", false, "scan ready EndpointSlice addresses for open TCP ports")
 	fs.BoolVar(&serve, "serve", false, "serve a live posture dashboard (implies --discover)")
+	fs.BoolVar(&showVersion, "version", false, "print the KubePQC version and exit")
 	fs.StringVar(&listen, "listen", ":8080", "dashboard listen address when --serve is set")
 	fs.DurationVar(&interval, "scan-interval", 5*time.Minute, "dashboard rescan interval")
 	fs.BoolVar(&insecure, "insecure-skip-verify", false, "suppress untrusted-CA/SAN warnings in reasons")
@@ -61,6 +65,10 @@ func main() {
 		fs.PrintDefaults()
 	}
 	_ = fs.Parse(os.Args[1:])
+	if showVersion {
+		fmt.Fprintln(fs.Output(), buildVersion)
+		return
+	}
 	if serve {
 		discover = true
 		includePodEndpoints = true

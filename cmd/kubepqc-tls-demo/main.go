@@ -11,6 +11,9 @@ import (
 	"net/http"
 )
 
+// buildVersion is set from version.txt by the release build.
+var buildVersion = "dev"
+
 func main() {
 	var listen, certFile, keyFile string
 	var hybridRequired bool

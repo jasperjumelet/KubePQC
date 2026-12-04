@@ -113,7 +113,7 @@ func serveDashboard(ctx context.Context, cfg dashboardConfig) error {
 }
 
 func writeMetrics(w http.ResponseWriter, report report) {
-	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	fmt.Fprintln(w, "# HELP kubepqc_readiness_score PQC readiness score (0-100)")
 	fmt.Fprintln(w, "# TYPE kubepqc_readiness_score gauge")
 	fmt.Fprintf(w, "kubepqc_readiness_score %d\n", report.Score)

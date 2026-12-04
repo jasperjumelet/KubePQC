@@ -26,14 +26,15 @@ package names can differ for an organization-owned repository.
 
 ## Release a chart manually
 
-Choose a release version once, then update both `version` and `appVersion` in
-`charts/kubepqc/Chart.yaml` as appropriate. Chart versions must be valid
-SemVer and must never be overwritten in an OCI registry.
+Set the release version only in [`version.txt`](../version.txt). The `make
+check-version` command ensures the required literal `version` and `appVersion`
+fields in `Chart.yaml` match it. Chart versions must be valid SemVer and must
+never be overwritten in an OCI registry.
 
 ```sh
-export KL_VERSION=0.1.2
-helm lint charts/kubepqc
-helm package charts/kubepqc --destination dist
+export KL_VERSION="$(tr -d '\r\n' < version.txt)"
+make helm-lint
+make package
 helm push "dist/kubepqc-${KL_VERSION}.tgz" oci://ghcr.io/jasperjumelet/charts
 ```
 
@@ -51,19 +52,19 @@ Consumers install a public OCI chart without authentication:
 
 ```sh
 helm upgrade --install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc \
-  --version 0.1.2 --namespace kubepqc-system --create-namespace
+  --version 0.1.0 --namespace kubepqc-system --create-namespace
 ```
 
 ## Automated releases
 
 The repository workflow at `.github/workflows/release.yml` publishes the image
-and chart whenever a Git tag such as `v0.1.2` is pushed. Before tagging, update
-the chart version to `0.1.2`, run the CI checks, and create a GitHub release:
+and chart whenever a Git tag such as `v0.1.0` is pushed. Before tagging, update
+`version.txt`, run the CI checks, and create a GitHub release:
 
 ```sh
-git tag -a v0.1.2 -m "KubePQC 0.1.2"
-git push origin v0.1.2
-gh release create v0.1.2 --generate-notes
+git tag -a v0.1.0 -m "KubePQC 0.1.0"
+git push origin v0.1.0
+gh release create v0.1.0 --generate-notes
 ```
 
 For public discovery, submit the released chart to [Artifact Hub](https://artifacthub.io/).

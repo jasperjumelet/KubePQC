@@ -156,7 +156,7 @@ Publish a multi-architecture image, sign it, package the chart, and publish the 
 docker buildx build --platform linux/amd64,linux/arm64 \
   -t ghcr.io/jasperjumelet/kubepqc:0.1.0 --push .
 cosign sign --yes ghcr.io/jasperjumelet/kubepqc:0.1.0
-helm package charts/kubepqc --destination dist
+make package
 helm push dist/kubepqc-0.1.0.tgz oci://ghcr.io/jasperjumelet/charts
 ```
 

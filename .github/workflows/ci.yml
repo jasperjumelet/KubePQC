@@ -18,6 +18,8 @@ jobs:
           go-version: '1.24.x'
           check-latest: true
       - uses: azure/setup-helm@v4
+      - name: Check release version consistency
+        run: make check-version
       - name: Check formatting
         run: test -z "$(gofmt -l cmd internal)"
       - name: Vet
