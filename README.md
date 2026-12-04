@@ -25,7 +25,7 @@ KubePQC is installed as a `ClusterIP` service by default. The standard chart per
 ```sh
 helm upgrade --install kubepqc \
   oci://ghcr.io/jasperjumelet/charts/kubepqc \
-  --version 0.1.0 \
+  --version 0.1.1 \
   --namespace kubepqc-system \
   --create-namespace
 ```
@@ -37,7 +37,7 @@ helm upgrade --install kubepqc ./charts/kubepqc \
   --namespace kubepqc-system \
   --create-namespace \
   --set image.repository=ghcr.io/jasperjumelet/kubepqc \
-  --set image.tag=0.1.0
+  --set image.tag=0.1.1
 ```
 
 Open the dashboard without exposing it externally:
@@ -154,10 +154,10 @@ Publish a multi-architecture image, sign it, package the chart, and publish the 
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t ghcr.io/jasperjumelet/kubepqc:0.1.0 --push .
-cosign sign --yes ghcr.io/jasperjumelet/kubepqc:0.1.0
+  -t ghcr.io/jasperjumelet/kubepqc:0.1.1 --push .
+cosign sign --yes ghcr.io/jasperjumelet/kubepqc:0.1.1
 make package
-helm push dist/kubepqc-0.1.0.tgz oci://ghcr.io/jasperjumelet/charts
+helm push dist/kubepqc-0.1.1.tgz oci://ghcr.io/jasperjumelet/charts
 ```
 
 Before a production release, run the complete CI suite, scan dependencies and images, generate an SBOM, and review the rendered Helm manifests.

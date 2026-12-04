@@ -52,19 +52,19 @@ Consumers install a public OCI chart without authentication:
 
 ```sh
 helm upgrade --install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc \
-  --version 0.1.0 --namespace kubepqc-system --create-namespace
+  --version 0.1.1 --namespace kubepqc-system --create-namespace
 ```
 
 ## Automated releases
 
 The repository workflow at `.github/workflows/release.yml` publishes the image
-and chart whenever a Git tag such as `v0.1.0` is pushed. Before tagging, update
+and chart whenever a Git tag such as `v0.1.1` is pushed. Before tagging, update
 `version.txt`, run the CI checks, and create a GitHub release:
 
 ```sh
-git tag -a v0.1.0 -m "KubePQC 0.1.0"
-git push origin v0.1.0
-gh release create v0.1.0 --generate-notes
+git tag -a v0.1.1 -m "KubePQC 0.1.1"
+git push origin v0.1.1
+gh release create v0.1.1 --generate-notes
 ```
 
 For public discovery, submit the released chart to [Artifact Hub](https://artifacthub.io/).
