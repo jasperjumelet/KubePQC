@@ -25,7 +25,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - name: Check release version consistency
         run: make check-version
       - name: Verify tag matches chart version
