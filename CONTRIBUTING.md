@@ -15,6 +15,52 @@ contribution may be distributed under that license.
 - Report security vulnerabilities under [SECURITY.md](SECURITY.md), not in a
   public issue.
 
+## Fork and branch workflow
+
+Contributions are made through pull requests to `main`; do not push directly to
+the upstream `main` branch. Fork the repository in GitHub, then create a
+focused branch from the current upstream `main` branch:
+
+```sh
+git clone https://github.com/YOUR-USERNAME/kubepqc.git
+cd kubepqc
+git remote add upstream https://github.com/jasperjumelet/kubepqc.git
+git fetch upstream
+git switch --create feat/short-description upstream/main
+```
+
+Use one of these branch prefixes:
+
+- `feat/` for a user-facing capability
+- `fix/` for a defect correction
+- `docs/` for documentation-only work
+- `test/` for test-only work
+- `chore/` for maintenance work
+
+Make focused commits with imperative subjects, then push your branch to your
+fork:
+
+```sh
+git add path/to/changed-file
+git commit -m "Add hybrid probe timeout handling"
+git push --set-upstream origin feat/short-description
+```
+
+Open a GitHub pull request from your fork branch into
+`jasperjumelet/kubepqc:main`. Explain the problem, the outcome, the validation
+performed, and any privacy or RBAC implications.
+
+Before requesting review, bring a long-lived branch up to date with `main`:
+
+```sh
+git fetch upstream
+git rebase upstream/main
+git push --force-with-lease
+```
+
+Use `--force-with-lease` only on your own fork branch; it protects against
+overwriting commits that you do not have locally.
+
 ## Development workflow
 
 KubePQC requires Go 1.24 or newer. Make a focused branch, write or update
