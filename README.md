@@ -1,8 +1,11 @@
 # KubePQC
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/kubepqc)](https://artifacthub.io/packages/search?repo=kubepqc)
+[![Helm chart version](https://img.shields.io/badge/Helm%20Chart-0.1.1-0F1689?logo=helm&logoColor=white)](https://artifacthub.io/packages/helm/kubepqc/kubepqc)
+[![License](https://img.shields.io/badge/License-Apache--2.0-D22128?logo=apache&logoColor=white)](LICENSE)
+[![Security policy](https://img.shields.io/badge/Security-Policy-2EA44F?logo=github&logoColor=white)](SECURITY.md)
 
-**Version:** `0.1.1` · **License:** [Apache-2.0](LICENSE) · **Security:** [report vulnerabilities privately](SECURITY.md)
+<!-- release-version: 0.1.1 -->
 
 KubePQC is a Kubernetes-native TLS and post-quantum readiness inventory. It actively probes discoverable endpoints from inside the cluster and shows the observed cryptographic posture in a local dashboard. It never exports private keys, raw traffic, or Secret values.
 
