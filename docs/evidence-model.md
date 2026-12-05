@@ -23,15 +23,15 @@ Certificate validation is reported separately. An untrusted private CA does not 
 
 `Hybrid-Required` concerns the TLS **key-exchange group**, not the certificate. A server may require the ML-KEM hybrid group while still presenting an RSA or ECDSA certificate. That protects session establishment from classical-key-exchange fallback but is not yet PQC certificate authentication.
 
-## Workload mTLS
+## Linkerd workload enrollment
 
-Service-mesh evidence is configuration evidence, not a synthetic active mTLS test:
+Linkerd evidence is configuration evidence, not a synthetic active mTLS test:
 
-- An `istio-proxy` or `linkerd-proxy` container is evidence that a workload is mesh-enrolled.
-- An Istio `PeerAuthentication` with `mtls.mode: STRICT` is evidence of declared strict mTLS policy.
-- A mesh sidecar alone does not prove that all workloads or every route use mTLS.
+- A `linkerd-proxy` container is evidence that a workload is Linkerd-enrolled.
+- A Linkerd sidecar alone does not prove that all workloads or every route use mTLS.
 
-KubePQC intentionally labels these findings `Mesh-Observed` until it can correlate policy, enrollment, and traffic-level evidence.
+KubePQC labels these findings `Mesh-Observed` until it can correlate enrollment
+and traffic-level evidence.
 
 ## cert-manager
 

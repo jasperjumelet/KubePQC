@@ -125,17 +125,3 @@ func TestCertificateReadyCondition(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
-
-func TestCiliumPolicyRequiresAuthentication(t *testing.T) {
-	policy := map[string]interface{}{"spec": map[string]interface{}{"ingress": []interface{}{
-		map[string]interface{}{"authentication": map[string]interface{}{"mode": "required"}},
-	}}}
-	if !ciliumPolicyRequiresAuthentication(policy) {
-		t.Fatal("expected required Cilium authentication policy to be detected")
-	}
-	if ciliumPolicyRequiresAuthentication(map[string]interface{}{"spec": map[string]interface{}{"egress": []interface{}{
-		map[string]interface{}{"authentication": map[string]interface{}{"mode": "disabled"}},
-	}}}) {
-		t.Fatal("did not expect disabled authentication to be detected")
-	}
-}

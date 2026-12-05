@@ -12,7 +12,7 @@ and what remains unknown.
 - The scanner inventories Kubernetes TLS-related resources, produces a local
   dashboard/API/metrics endpoint, and has a Helm chart with read-only
   cluster-wide RBAC by default.
-- Istio and Linkerd observations are configuration evidence only. They do not
+- Linkerd enrollment observations are configuration evidence only. They do not
   prove every workload-to-workload route negotiated mTLS.
 
 ## Before the first public stable release
@@ -38,9 +38,8 @@ and what remains unknown.
 
 1. Add Gateway API and QUIC/HTTP/3 inventory adapters, each with an explicit
    evidence model and tests.
-2. Improve service-mesh coverage for Istio and Linkerd configuration, while
-   preserving the distinction between observed configuration and negotiated
-   transport evidence.
+2. Improve Linkerd coverage while preserving the distinction between observed
+   enrollment and negotiated transport evidence.
 3. Add a `TLSReadinessReport` CRD for durable, namespaced scan results and
    owner-aware reconciliation.
 4. Improve policy ergonomics and false-positive handling before considering any

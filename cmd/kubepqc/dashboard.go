@@ -123,7 +123,7 @@ func writeMetrics(w http.ResponseWriter, report report) {
 		name  string
 		value int
 	}{
-		{"PQC-Ready", report.Summary.PQCReady}, {"Hybrid-Required", report.Summary.HybridRequired}, {"Hybrid-Ready", report.Summary.HybridReady}, {"Quantum-Vulnerable", report.Summary.QuantumVulnerable}, {"Unknown", report.Summary.Unknown}, {"Managed-Certificate", report.Summary.ManagedCertificates}, {"Mesh-Observed", report.Summary.MeshObserved}, {"Node-Transport-Classical", report.Summary.NodeTransportClassical}, {"Node-Transport-Not-Detected", report.Summary.NodeTransportNotDetected}, {"Workload-Mutual-Auth-Observed", report.Summary.WorkloadMutualAuth},
+		{"PQC-Ready", report.Summary.PQCReady}, {"Hybrid-Required", report.Summary.HybridRequired}, {"Hybrid-Ready", report.Summary.HybridReady}, {"Quantum-Vulnerable", report.Summary.QuantumVulnerable}, {"Unknown", report.Summary.Unknown}, {"Managed-Certificate", report.Summary.ManagedCertificates}, {"Mesh-Observed", report.Summary.MeshObserved},
 	} {
 		fmt.Fprintf(w, "kubepqc_findings_total{classification=\"%s\"} %d\n", metric.name, metric.value)
 	}

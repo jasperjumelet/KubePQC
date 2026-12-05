@@ -1,0 +1,40 @@
+name: Proposal or feature request
+description: Propose a scoped improvement with its evidence, privacy, and RBAC impact.
+title: "proposal: "
+labels: ["needs-triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: User problem
+      description: What decision or workflow would this improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed outcome
+      description: Keep the first implementation small and independently testable.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence model
+      description: What would be measured? What would remain unknown? Do not claim that forced-hybrid capability proves ordinary traffic negotiated hybrid KEX.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Privacy and RBAC impact
+      description: List Kubernetes resources and verbs, if any. Never include private keys, Secret values, tokens, kubeconfigs, raw traffic, or customer endpoints.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Test plan
+      description: Prefer unit tests. Any integration test must be explicit and Minikube-only.
+    validations:
+      required: true

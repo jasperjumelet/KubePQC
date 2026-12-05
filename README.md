@@ -21,7 +21,6 @@ standards and reporting paths are in [CONTRIBUTING.md](CONTRIBUTING.md),
 - Makes real TLS handshakes and reports TLS version, cipher suite, certificate information, expiry, and hybrid KEX support.
 - Tests `X25519MLKEM768` support with Go's TLS implementation.
 - Distinguishes `Hybrid-Ready` from `Hybrid-Required` by testing classical-only fallback.
-- Inventories configured node-to-node encryption and workload mutual-authentication policy, clearly separating classical transport encryption from ML-KEM post-quantum evidence.
 - Provides a local dashboard, JSON report API, health endpoint, and Prometheus metrics.
 - Runs as a non-root container with read-only RBAC and no required external egress.
 
@@ -122,8 +121,8 @@ The dashboard exposes metrics at `/metrics`:
 
 Most deployed certificates are still RSA or ECDSA signed. A `Hybrid-Ready` endpoint is therefore not fully PQC-authenticated. See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and roadmap.
 
-See [docs/evidence-model.md](docs/evidence-model.md) for the exact edge, certificate-trust, cert-manager, and service-mesh evidence semantics.
-See [docs/node-transport-evidence.md](docs/node-transport-evidence.md) for node-transport and workload-authentication evidence semantics.
+See [docs/evidence-model.md](docs/evidence-model.md) for the exact edge,
+certificate-trust, cert-manager, and Linkerd-enrollment evidence semantics.
 See [ROADMAP.md](ROADMAP.md) for the current delivery plan and explicit
 non-goals.
 
@@ -179,6 +178,9 @@ explains the local checks, Minikube-only integration boundary, pull-request
 expectations, evidence-model requirements, and the project's data-handling
 rules. Please report vulnerabilities privately under [SECURITY.md](SECURITY.md)
 rather than in a public issue.
+
+New contributors can also use the [contributor guide](docs/CONTRIBUTOR-GUIDE.md)
+for a repository map, project guardrails, and a set of bounded first tasks.
 
 ## Security
 

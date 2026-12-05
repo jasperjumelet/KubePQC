@@ -259,38 +259,30 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dynamicCl
 			findings = append(findings, probeEndpointSlice(ctx, slice)...)
 		}
 	}
-	findings = append(findings, discoverMeshEvidence(ctx, client, namespace)...)
+	findings = append(findings, discoverLinkerdEvidence(ctx, client, namespace)...)
 	findings = append(findings, discoverCertManagerEvidence(ctx, client, dynamicClient, namespace)...)
-	findings = append(findings, discoverIstioPolicyEvidence(ctx, client, dynamicClient, namespace)...)
-	findings = append(findings, discoverCiliumEvidence(ctx, client, dynamicClient, namespace)...)
 	reconcilePQCTransportPolicies(ctx, dynamicClient, findings)
 	return findings, nil
 }
 
-// discoverMeshEvidence identifies workloads with known data-plane proxies. It
-// records observed coverage only; a sidecar by itself does not prove STRICT mTLS.
-func discoverMeshEvidence(ctx context.Context, client kubernetes.Interface, namespace string) []finding {
+// discoverLinkerdEvidence identifies workloads with a Linkerd data-plane
+// proxy. It records observed enrollment only; a sidecar does not prove every
+// route used mTLS.
+func discoverLinkerdEvidence(ctx context.Context, client kubernetes.Interface, namespace string) []finding {
 	pods, err := client.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return nil
 	}
 	findings := []finding{}
 	for _, pod := range pods.Items {
-		mesh := ""
+		linkerd := false
 		for _, container := range pod.Spec.Containers {
-			switch container.Name {
-			case "istio-proxy":
-				mesh = "Istio"
-			case "linkerd-proxy":
-				mesh = "Linkerd"
+			if container.Name == "linkerd-proxy" {
+				linkerd = true
+				break
 			}
 		}
-		if mesh == "" {
-			if _, ok := pod.Annotations["sidecar.istio.io/status"]; ok {
-				mesh = "Istio"
-			}
-		}
-		if mesh == "" {
+		if !linkerd {
 			continue
 		}
 		findings = append(findings, finding{
@@ -298,7 +290,7 @@ func discoverMeshEvidence(ctx context.Context, client kubernetes.Interface, name
 			Source:         "service-mesh",
 			Classification: meshObserved,
 			Severity:       "info",
-			Reasons:        []string{mesh + " data-plane proxy observed; inspect mesh policy to confirm mTLS enforcement"},
+			Reasons:        []string{"Linkerd data-plane proxy observed; inspect mesh policy to confirm mTLS enforcement"},
 		})
 	}
 	return findings
@@ -323,26 +315,6 @@ func discoverCertManagerEvidence(ctx context.Context, client kubernetes.Interfac
 			reason += "; target Secret=" + secretName
 		}
 		findings = append(findings, finding{Target: "certificate/" + item.GetNamespace() + "/" + item.GetName(), Source: "cert-manager", Classification: managedCertificate, Severity: "info", Reasons: []string{reason}})
-	}
-	return findings
-}
-
-func discoverIstioPolicyEvidence(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespace string) []finding {
-	if dynamicClient == nil || !hasAPIResource(client, "security.istio.io/v1", "peerauthentications") {
-		return nil
-	}
-	items, err := dynamicClient.Resource(schema.GroupVersionResource{Group: "security.istio.io", Version: "v1", Resource: "peerauthentications"}).Namespace(namespace).List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil
-	}
-	findings := []finding{}
-	for _, item := range items.Items {
-		mode, _, _ := unstructured.NestedString(item.Object, "spec", "mtls", "mode")
-		reason := "Istio PeerAuthentication discovered"
-		if mode != "" {
-			reason += "; mTLS mode=" + mode
-		}
-		findings = append(findings, finding{Target: "peerauthentication/" + item.GetNamespace() + "/" + item.GetName(), Source: "istio-policy", Classification: meshObserved, Severity: "info", Reasons: []string{reason}})
 	}
 	return findings
 }
@@ -731,12 +703,6 @@ func buildReport(findings []finding) report {
 			r.Summary.ManagedCertificates++
 		case meshObserved:
 			r.Summary.MeshObserved++
-		case nodeTransportClassical:
-			r.Summary.NodeTransportClassical++
-		case nodeTransportNotDetected:
-			r.Summary.NodeTransportNotDetected++
-		case workloadMutualAuth:
-			r.Summary.WorkloadMutualAuth++
 		default:
 			r.Summary.Unknown++
 		}

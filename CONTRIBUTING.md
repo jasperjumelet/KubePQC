@@ -15,6 +15,10 @@ contribution may be distributed under that license.
 - Report security vulnerabilities under [SECURITY.md](SECURITY.md), not in a
   public issue.
 
+If you are new to the project, read the [contributor guide](docs/CONTRIBUTOR-GUIDE.md)
+first. It maps the repository and identifies intentionally scoped first
+contributions.
+
 ## Fork and branch workflow
 
 Contributions are made through pull requests to `main`; do not push directly to

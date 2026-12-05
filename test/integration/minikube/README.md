@@ -29,19 +29,6 @@ temporary directory outside this repository.
 bash test/integration/minikube/validate.sh
 ```
 
-The script first checks API readiness. It then applies the read-only scanner
-RBAC and fixtures. It does not install or modify a CNI, service mesh, cloud
-network configuration, or any workload outside `kubepqc-system`.
-
-## Node transport interpretation
-
-The scanner reports node transport independently from TLS:
-
-- `Node-Transport-Classical` means configured encryption was found, but not
-  ML-KEM post-quantum transport.
-- `Node-Transport-Not-Detected` means that the discovered transport adapter
-  did not show node encryption. It is not proof that a cloud underlay is
-  plaintext.
-
-See [node-transport-evidence.md](../../../docs/node-transport-evidence.md)
-for the full evidence model.
+The script first checks API readiness, then applies the read-only scanner RBAC
+and dashboard fixture. It does not install or modify a CNI, service mesh,
+cloud network configuration, or any workload outside `kubepqc-system`.

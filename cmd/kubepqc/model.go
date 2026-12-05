@@ -8,16 +8,13 @@ import (
 type classification string
 
 const (
-	quantumVulnerable        classification = "Quantum-Vulnerable"
-	hybridReady              classification = "Hybrid-Ready"
-	hybridRequired           classification = "Hybrid-Required"
-	pqcReady                 classification = "PQC-Ready"
-	unknown                  classification = "Unknown"
-	managedCertificate       classification = "Managed-Certificate"
-	meshObserved             classification = "Mesh-Observed"
-	nodeTransportClassical   classification = "Node-Transport-Classical"
-	nodeTransportNotDetected classification = "Node-Transport-Not-Detected"
-	workloadMutualAuth       classification = "Workload-Mutual-Auth-Observed"
+	quantumVulnerable  classification = "Quantum-Vulnerable"
+	hybridReady        classification = "Hybrid-Ready"
+	hybridRequired     classification = "Hybrid-Required"
+	pqcReady           classification = "PQC-Ready"
+	unknown            classification = "Unknown"
+	managedCertificate classification = "Managed-Certificate"
+	meshObserved       classification = "Mesh-Observed"
 )
 
 type finding struct {
@@ -57,16 +54,13 @@ type report struct {
 }
 
 type summary struct {
-	PQCReady                 int `json:"pqcReady"`
-	HybridReady              int `json:"hybridReady"`
-	HybridRequired           int `json:"hybridRequired"`
-	QuantumVulnerable        int `json:"quantumVulnerable"`
-	Unknown                  int `json:"unknown"`
-	ManagedCertificates      int `json:"managedCertificates"`
-	MeshObserved             int `json:"meshObserved"`
-	NodeTransportClassical   int `json:"nodeTransportClassical"`
-	NodeTransportNotDetected int `json:"nodeTransportNotDetected"`
-	WorkloadMutualAuth       int `json:"workloadMutualAuth"`
+	PQCReady            int `json:"pqcReady"`
+	HybridReady         int `json:"hybridReady"`
+	HybridRequired      int `json:"hybridRequired"`
+	QuantumVulnerable   int `json:"quantumVulnerable"`
+	Unknown             int `json:"unknown"`
+	ManagedCertificates int `json:"managedCertificates"`
+	MeshObserved        int `json:"meshObserved"`
 }
 
 type endpointList []string

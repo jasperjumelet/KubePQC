@@ -197,8 +197,6 @@
       <div class="card"><label>Hybrid required</label><strong class="good" id="required">0</strong></div>
       <div class="card"><label>Hybrid ready</label><strong class="warn" id="ready">0</strong></div>
       <div class="card"><label>Needs attention</label><strong class="bad" id="risk">0</strong></div>
-      <div class="card"><label>Node-to-node</label><strong id="transport">Not observed</strong></div>
-      <div class="card"><label>Pod mutual auth</label><strong id="mutual">0</strong></div>
       <div class="card"><label>Discovered ports</label><strong id="ports">0</strong></div>
     </section>
 
@@ -214,7 +212,6 @@
           <button class="tab active" data-view="ALL">Overview</button>
           <button class="tab" data-view="EDGE">Edge & Ingress</button>
           <button class="tab" data-view="POD">Pod-to-Pod</button>
-          <button class="tab" data-view="NODE">Node-to-Node</button>
           <button class="tab" data-view="CERTS">Certificates</button>
           <button class="tab" data-view="DISCOVERY">Discovery & Open Ports</button>
         </nav>
@@ -249,7 +246,6 @@
       <div class="foot">
         <b>Certificates</b> are credentials used by Edge and Pod-to-Pod TLS.
         <b>Discovery & Open Ports</b> is an inventory of reachable workload ports, not a full network scan.
-        “Not observed” means no supported node-transport adapter was found—not that traffic is proven unencrypted.
       </div>
     </section>
   </main>
@@ -261,7 +257,6 @@
       ALL: 'All findings',
       EDGE: 'Edge & Ingress',
       POD: 'Pod-to-Pod',
-      NODE: 'Node-to-Node',
       CERTS: 'Certificates',
       DISCOVERY: 'Discovery & Open Ports'
     };
@@ -269,8 +264,7 @@
     function layer(f) {
       const s = f.source || '';
       if (s.startsWith('ingress/') || s === 'explicit-endpoint') return 'EDGE';
-      if (s === 'node-transport') return 'NODE';
-      if (s === 'network-policy' || s === 'service-mesh' || s === 'istio-policy' || s.startsWith('service/')) return 'POD';
+      if (s === 'service-mesh' || s.startsWith('service/')) return 'POD';
       if (s === 'tls-secret' || s === 'cert-manager') return 'CERTS';
       if (s.startsWith('pod/')) return 'DISCOVERY';
       return 'POD';
@@ -278,13 +272,13 @@
 
     function badge(c) {
       if (c === 'PQC-Ready' || c === 'Hybrid-Required') return 'b-good';
-      if (c === 'Hybrid-Ready' || c === 'Node-Transport-Not-Detected') return 'b-warn';
-      if (c === 'Quantum-Vulnerable' || c === 'Node-Transport-Classical' || c === 'Unknown') return 'b-bad';
+      if (c === 'Hybrid-Ready') return 'b-warn';
+      if (c === 'Quantum-Vulnerable' || c === 'Unknown') return 'b-bad';
       return 'b-info';
     }
 
     function attention(c) {
-      return ['Quantum-Vulnerable', 'Unknown', 'Node-Transport-Classical', 'Node-Transport-Not-Detected'].includes(c);
+      return ['Quantum-Vulnerable', 'Unknown'].includes(c);
     }
 
     function textCell(row, value, klass) {
@@ -321,10 +315,6 @@
           ? 'Hybrid required'
           : f.hybridKexSupported
           ? 'Hybrid supported'
-          : f.classification === 'Node-Transport-Classical'
-          ? 'Classical transport'
-          : f.classification === 'Node-Transport-Not-Detected'
-          ? 'Not observed'
           : '—';
 
         textCell(row, [f.tlsVersion, kex].filter(Boolean).join(' · '));
@@ -338,9 +328,7 @@
         const cell = document.createElement('td');
         cell.colSpan = 6;
         cell.className = 'empty';
-        cell.textContent = view === 'NODE'
-          ? 'No supported node-to-node transport evidence was found in this cluster.'
-          : view === 'DISCOVERY'
+        cell.textContent = view === 'DISCOVERY'
           ? 'No reachable workload ports were recorded from Kubernetes EndpointSlices.'
           : 'No findings match this view.';
         row.append(cell);
@@ -361,12 +349,6 @@
         e('required').textContent = s.hybridRequired ?? 0;
         e('ready').textContent = s.hybridReady ?? 0;
         e('risk').textContent = (s.quantumVulnerable ?? 0) + (s.unknown ?? 0);
-        e('transport').textContent = s.nodeTransportClassical
-          ? 'Classical'
-          : s.nodeTransportNotDetected
-          ? 'Not detected'
-          : 'Not observed';
-        e('mutual').textContent = s.workloadMutualAuth ?? 0;
         e('ports').textContent = (report.portOverview || []).length;
         render();
       } catch (_) {
