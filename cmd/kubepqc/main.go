@@ -69,6 +69,11 @@ func main() {
 		fmt.Fprintln(fs.Output(), buildVersion)
 		return
 	}
+	if err := validateConfig(timeout, interval, listen, namespace, serve); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fs.Usage()
+		os.Exit(exitUsage)
+	}
 	if serve {
 		discover = true
 		includePodEndpoints = true
