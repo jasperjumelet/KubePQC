@@ -36,6 +36,8 @@ spec:
             - --listen=:8080
             - --scan-interval={{ .Values.scanner.scanInterval }}
             - --timeout={{ .Values.scanner.timeout }}
+            - --max-concurrency={{ .Values.scanner.maxConcurrency }}
+            - --retry-attempts={{ .Values.scanner.retryAttempts }}
             {{- if .Values.scanner.includePodEndpoints }}
             - --include-pod-endpoints
             {{- end }}

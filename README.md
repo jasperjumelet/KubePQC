@@ -62,12 +62,17 @@ The default values are in [charts/kubepqc/values.yaml](charts/kubepqc/values.yam
 | --- | --- | --- |
 | `scanner.scanInterval` | `5m` | Interval between active scans. |
 | `scanner.timeout` | `8s` | Per TLS handshake timeout. |
+| `scanner.maxConcurrency` | `8` | Maximum active network probes; discovered work is queued rather than fanned out unboundedly. |
+| `scanner.retryAttempts` | `1` | Extra attempts for timeout and temporary network failures only. |
 | `scanner.includePodEndpoints` | `true` | Probe ready EndpointSlice addresses in addition to Services. |
 | `scanner.trustedCABundle` | empty | Additional PEM CA roots for internal TLS. |
 | `rbac.clusterWide` | `true` | Enables cluster-wide read-only inventory. |
 | `image.repository` / `image.tag` | GHCR / chart version | Container to deploy. |
 
 For a namespace-restricted installation, set `rbac.clusterWide=false`, configure `scanner.namespace`, and provide an equivalent namespace-scoped `Role` and `RoleBinding` for the ServiceAccount.
+
+See [scanner scheduling](docs/scanner-scheduling.md) for queueing,
+cancellation, retry, error-category, and evidence-preservation semantics.
 
 ## Namespace PQC audit policies
 
