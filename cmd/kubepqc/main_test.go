@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
@@ -122,6 +123,15 @@ func TestCertificateReadyCondition(t *testing.T) {
 		map[string]interface{}{"type": "Ready", "status": "True"},
 	}}}
 	if got := certificateReadyCondition(object); got != "True" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestProbeErrorCategory(t *testing.T) {
+	if got := probeErrorCategory(context.DeadlineExceeded); got != "timeout" {
+		t.Fatalf("got %q", got)
+	}
+	if got := probeErrorCategory(context.Canceled); got != "canceled" {
 		t.Fatalf("got %q", got)
 	}
 }

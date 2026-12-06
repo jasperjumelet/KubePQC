@@ -7,13 +7,16 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
+	"os/signal"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jasperjumelet/kubepqc/internal/tlsprobe"
@@ -45,6 +48,7 @@ func main() {
 	var discover, insecure, serve, includePodEndpoints, showVersion bool
 	var listen string
 	var timeout, interval time.Duration
+	var maxConcurrency, retryAttempts int
 
 	fs := flag.NewFlagSet("kubepqc", flag.ExitOnError)
 	fs.Var(&endpoints, "endpoint", "TLS endpoint (host:port or https://host:port); repeatable")
@@ -59,6 +63,8 @@ func main() {
 	fs.DurationVar(&interval, "scan-interval", 5*time.Minute, "dashboard rescan interval")
 	fs.BoolVar(&insecure, "insecure-skip-verify", false, "suppress untrusted-CA/SAN warnings in reasons")
 	fs.DurationVar(&timeout, "timeout", defaultTimeout, "per-handshake timeout")
+	fs.IntVar(&maxConcurrency, "max-concurrency", defaultMaxConcurrency, "maximum concurrent network probes")
+	fs.IntVar(&retryAttempts, "retry-attempts", 1, "retries for transient probe failures")
 	fs.StringVar(&output, "output", "json", "output format: json or text")
 	fs.Usage = func() {
 		fmt.Fprintln(fs.Output(), "Usage: kubepqc [--endpoint host:443]... [--discover] [flags]")
@@ -82,7 +88,13 @@ func main() {
 		os.Exit(exitUsage)
 	}
 
-	ctx := context.Background()
+	if maxConcurrency < 1 || retryAttempts < 0 {
+		fmt.Fprintln(os.Stderr, "--max-concurrency must be at least 1 and --retry-attempts cannot be negative")
+		os.Exit(exitUsage)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	scanCfg := scanConfig{MaxConcurrency: maxConcurrency, RetryAttempts: retryAttempts}
 	if serve {
 		if err := serveDashboard(ctx, dashboardConfig{
 			Kubeconfig:          kubeconfig,
@@ -91,6 +103,7 @@ func main() {
 			Listen:              listen,
 			Interval:            interval,
 			Timeout:             timeout,
+			Scan:                scanCfg,
 			Insecure:            insecure,
 			IncludePodEndpoints: includePodEndpoints,
 		}); err != nil {
@@ -104,19 +117,22 @@ func main() {
 		os.Exit(1)
 	}
 	findings := make([]finding, 0)
+	explicitTasks := make([]scanTask, 0, len(endpoints))
 	for _, endpoint := range endpoints {
-		if f, ok := probe(ctx, endpoint, "explicit-endpoint", timeout, insecure, true, false); ok {
-			findings = append(findings, f)
-		}
+		endpoint := endpoint
+		explicitTasks = append(explicitTasks, probeTask(endpoint, "explicit-endpoint", timeout, insecure, true, false, scanCfg))
 	}
+	explicitFindings, scanStats := runScanTasks(ctx, scanCfg, explicitTasks)
+	findings = append(findings, explicitFindings...)
 	if discover {
 		client, err := kubeClient(kubeconfig)
 		if err != nil {
 			findings = append(findings, failedFinding("kubernetes", "cluster-discovery", err))
 		} else {
 			dynamicClient, _ := kubeDynamicClient(kubeconfig)
-			found, err := discoverCluster(ctx, client, dynamicClient, namespace, timeout, insecure, includePodEndpoints)
+			found, discoveredStats, err := discoverCluster(ctx, client, dynamicClient, namespace, timeout, insecure, includePodEndpoints, scanCfg)
 			findings = append(findings, found...)
+			scanStats = addScanStats(scanStats, discoveredStats)
 			if err != nil {
 				findings = append(findings, failedFinding("kubernetes", "cluster-discovery", err))
 			}
@@ -124,6 +140,7 @@ func main() {
 	}
 	sort.Slice(findings, func(i, j int) bool { return findings[i].Target < findings[j].Target })
 	r := buildReport(findings)
+	r.Scan = scanStats
 	if output == "text" {
 		printText(r)
 		return
@@ -225,11 +242,11 @@ func isPlainHTTPPort(port int32, portName string) bool {
 	}
 }
 
-func discoverCluster(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, timeout time.Duration, insecure, includePodEndpoints bool) ([]finding, error) {
+func discoverCluster(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, timeout time.Duration, insecure, includePodEndpoints bool, scanCfg scanConfig) ([]finding, scanStats, error) {
 	findings := []finding{}
 	secrets, err := client.CoreV1().Secrets(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return findings, fmt.Errorf("list TLS Secrets: %w", err)
+		return findings, scanStats{}, fmt.Errorf("list TLS Secrets: %w", err)
 	}
 	for _, secret := range secrets.Items {
 		if secret.Type == corev1.SecretTypeTLS {
@@ -238,31 +255,41 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dynamicCl
 	}
 	ingresses, err := client.NetworkingV1().Ingresses(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return findings, fmt.Errorf("list Ingresses: %w", err)
+		return findings, scanStats{}, fmt.Errorf("list Ingresses: %w", err)
 	}
+	tasks := []scanTask{}
 	for _, ing := range ingresses.Items {
-		findings = append(findings, probeIngress(ctx, ing, timeout, insecure)...)
+		tasks = append(tasks, probeIngressTasks(ing, timeout, insecure, scanCfg)...)
 	}
 	services, err := client.CoreV1().Services(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return findings, fmt.Errorf("list Services: %w", err)
+		return findings, scanStats{}, fmt.Errorf("list Services: %w", err)
 	}
 	for _, service := range services.Items {
-		findings = append(findings, probeService(ctx, service, timeout, insecure)...)
+		tasks = append(tasks, probeServiceTasks(service, timeout, insecure, scanCfg)...)
 	}
 	if includePodEndpoints {
 		slices, err := client.DiscoveryV1().EndpointSlices(namespace).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			return findings, fmt.Errorf("list EndpointSlices: %w", err)
+			return findings, scanStats{}, fmt.Errorf("list EndpointSlices: %w", err)
 		}
 		for _, slice := range slices.Items {
-			findings = append(findings, probeEndpointSlice(ctx, slice)...)
+			slice := slice
+			tasks = append(tasks, scanTask{key: "endpointslice/" + slice.Namespace + "/" + slice.Name, run: func(ctx context.Context) []finding {
+				return probeEndpointSlice(ctx, slice)
+			}})
 		}
 	}
+	probed, stats := runScanTasks(ctx, scanCfg, tasks)
+	findings = append(findings, probed...)
 	findings = append(findings, discoverLinkerdEvidence(ctx, client, namespace)...)
 	findings = append(findings, discoverCertManagerEvidence(ctx, client, dynamicClient, namespace)...)
 	reconcilePQCTransportPolicies(ctx, dynamicClient, findings)
-	return findings, nil
+	return findings, stats, nil
+}
+
+func addScanStats(a, b scanStats) scanStats {
+	return scanStats{Scheduled: a.Scheduled + b.Scheduled, Completed: a.Completed + b.Completed, Deduped: a.Deduped + b.Deduped, Canceled: a.Canceled + b.Canceled}
 }
 
 // discoverLinkerdEvidence identifies workloads with a Linkerd data-plane
@@ -348,27 +375,25 @@ func certificateReadyCondition(object map[string]interface{}) string {
 	return ""
 }
 
-func probeIngress(ctx context.Context, ing networkingv1.Ingress, timeout time.Duration, insecure bool) []finding {
-	results := []finding{}
+func probeIngressTasks(ing networkingv1.Ingress, timeout time.Duration, insecure bool, cfg scanConfig) []scanTask {
+	results := []scanTask{}
 	for _, rule := range ing.Spec.Rules {
 		if rule.Host == "" || isRawIP(rule.Host) {
 			continue
 		}
-		if f, ok := probe(ctx, net.JoinHostPort(rule.Host, "443"), "ingress/"+ing.Namespace+"/"+ing.Name, timeout, insecure, true, false); ok {
-			results = append(results, f)
-		}
+		results = append(results, probeTask(net.JoinHostPort(rule.Host, "443"), "ingress/"+ing.Namespace+"/"+ing.Name, timeout, insecure, true, false, cfg))
 	}
 	return results
 }
 
-func probeService(ctx context.Context, service corev1.Service, timeout time.Duration, insecure bool) []finding {
+func probeServiceTasks(service corev1.Service, timeout time.Duration, insecure bool, cfg scanConfig) []scanTask {
 	if isIgnoredService(service.Namespace, service.Name) {
 		return nil
 	}
 	if service.Spec.ClusterIP == corev1.ClusterIPNone || service.Spec.Type == corev1.ServiceTypeExternalName {
 		return nil
 	}
-	results := []finding{}
+	results := []scanTask{}
 	for _, port := range service.Spec.Ports {
 		if port.Protocol != corev1.ProtocolTCP || port.Port <= 0 {
 			continue
@@ -377,11 +402,21 @@ func probeService(ctx context.Context, service corev1.Service, timeout time.Dura
 			continue
 		}
 		target := net.JoinHostPort(service.Name+"."+service.Namespace+".svc.cluster.local", fmt.Sprint(port.Port))
-		if f, ok := probe(ctx, target, "service/"+service.Namespace+"/"+service.Name, timeout, insecure, false, false); ok {
-			results = append(results, f)
-		}
+		results = append(results, probeTask(target, "service/"+service.Namespace+"/"+service.Name, timeout, insecure, false, false, cfg))
 	}
 	return results
+}
+
+func probeTask(target, source string, timeout time.Duration, insecure, reportFailure, allowRawIP bool, cfg scanConfig) scanTask {
+	return scanTask{
+		key: target + "\x00" + source + "\x00" + fmt.Sprint(reportFailure, allowRawIP),
+		run: func(ctx context.Context) []finding {
+			if result, ok := probeWithRetry(ctx, target, source, timeout, insecure, reportFailure, allowRawIP, cfg.RetryAttempts); ok {
+				return []finding{result}
+			}
+			return nil
+		},
+	}
 }
 
 func probeEndpointSlice(ctx context.Context, slice discoveryv1.EndpointSlice) []finding {
@@ -495,38 +530,66 @@ func verifyPeerChain(certs []*x509.Certificate, serverName string) error {
 }
 
 func probe(ctx context.Context, target, source string, timeout time.Duration, insecure bool, reportFailure bool, allowRawIP bool) (finding, bool) {
+	return probeWithRetry(ctx, target, source, timeout, insecure, reportFailure, allowRawIP, 0)
+}
+
+func probeWithRetry(ctx context.Context, target, source string, timeout time.Duration, insecure bool, reportFailure bool, allowRawIP bool, retries int) (finding, bool) {
+	for attempt := 0; ; attempt++ {
+		f, ok, transient := probeOnce(ctx, target, source, timeout, insecure, reportFailure, allowRawIP)
+		if ctx.Err() != nil {
+			return finding{}, false
+		}
+		if !transient || attempt >= retries || ctx.Err() != nil {
+			return f, ok
+		}
+		backoff := time.Duration(attempt+1) * 100 * time.Millisecond
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return failedFinding(target, source, ctx.Err()), reportFailure
+		case <-timer.C:
+		}
+	}
+}
+
+func probeOnce(ctx context.Context, target, source string, timeout time.Duration, insecure bool, reportFailure bool, allowRawIP bool) (finding, bool, bool) {
 	address, serverName, err := normalizeEndpoint(target, allowRawIP)
 	if err != nil {
 		if strings.Contains(err.Error(), "raw IP") {
-			return finding{}, false
+			return finding{}, false, false
 		}
 		if !reportFailure {
-			return finding{}, false
+			return finding{}, false, false
 		}
-		return failedFinding(target, source, err), true
+		return failedProbeFinding(target, source, err), true, false
 	}
 	// Dial with InsecureSkipVerify: true so we can still inspect the certificate chain,
 	// TLS version, and X25519MLKEM768 hybrid support even when an internal CA is untrusted.
 	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
+	conn, err := (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{
 		ServerName:         serverName,
 		MinVersion:         tls.VersionTLS12,
 		InsecureSkipVerify: true, // #nosec G402 -- inspect TLS/PQC posture on untrusted/internal CAs.
-	})
+	}}).DialContext(ctx, "tcp", address)
 	if err != nil {
 		if !reportFailure {
-			return finding{}, false
+			return finding{}, false, isTransientProbeError(err)
 		}
-		return failedFinding(target, source, err), true
+		return failedProbeFinding(target, source, err), true, isTransientProbeError(err)
 	}
 	defer conn.Close()
+	tlsConn, ok := conn.(*tls.Conn)
+	if !ok {
+		return failedProbeFinding(target, source, fmt.Errorf("TLS dial returned a non-TLS connection")), reportFailure, false
+	}
 
-	state := conn.ConnectionState()
+	state := tlsConn.ConnectionState()
 	if len(state.PeerCertificates) == 0 {
 		if !reportFailure {
-			return finding{}, false
+			return finding{}, false, false
 		}
-		return failedFinding(target, source, fmt.Errorf("server sent no certificate")), true
+		return failedProbeFinding(target, source, fmt.Errorf("server sent no certificate")), true, false
 	}
 
 	cert := state.PeerCertificates[0]
@@ -556,7 +619,48 @@ func probe(ctx context.Context, target, source string, timeout time.Duration, in
 		HybridKEXRequired:    &hybridRequired,
 		Severity:             sev,
 		Reasons:              reasons,
-	}, true
+	}, true, false
+}
+
+func isTransientProbeError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && (netErr.Timeout() || netErr.Temporary())
+}
+
+func failedProbeFinding(target, source string, err error) finding {
+	f := failedFinding(target, source, err)
+	f.ErrorCategory = probeErrorCategory(err)
+	return f
+}
+
+func probeErrorCategory(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return "canceled"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timeout"
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return "dns"
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "timeout"
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "connection refused") {
+		return "connection-refused"
+	}
+	if strings.Contains(strings.ToLower(err.Error()), "tls") || strings.Contains(strings.ToLower(err.Error()), "handshake") {
+		return "tls-handshake"
+	}
+	return "network"
 }
 
 // probeHybrid verifies whether a server accepts Go's X25519MLKEM768 hybrid group,

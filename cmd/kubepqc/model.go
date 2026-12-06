@@ -34,6 +34,7 @@ type finding struct {
 	OpenPorts            []int          `json:"openPorts,omitempty"`
 	HasPort443           bool           `json:"hasPort443,omitempty"`
 	Severity             string         `json:"severity"`
+	ErrorCategory        string         `json:"errorCategory,omitempty"`
 	Reasons              []string       `json:"reasons"`
 }
 
@@ -51,6 +52,7 @@ type report struct {
 	PortOverview  []podPortSummary `json:"portOverview,omitempty"`
 	Pod443Targets []podPortSummary `json:"pod443Targets,omitempty"`
 	Findings      []finding        `json:"findings"`
+	Scan          scanStats        `json:"scan"`
 }
 
 type summary struct {

@@ -25,6 +25,7 @@ type dashboardConfig struct {
 	Listen              string
 	Interval            time.Duration
 	Timeout             time.Duration
+	Scan                scanConfig
 	Insecure            bool
 	IncludePodEndpoints bool
 }
@@ -40,19 +41,23 @@ func (s *dashboardState) get() report  { s.mu.RLock(); defer s.mu.RUnlock(); ret
 func runScan(ctx context.Context, cfg dashboardConfig) report {
 	_ = loadTrustedRoots(cfg.CAFile)
 	findings := []finding{}
+	stats := scanStats{}
 	client, err := kubeClient(cfg.Kubeconfig)
 	if err != nil {
 		findings = append(findings, failedFinding("kubernetes", "cluster-discovery", err))
 	} else {
 		dynamicClient, _ := kubeDynamicClient(cfg.Kubeconfig)
-		found, discoverErr := discoverCluster(ctx, client, dynamicClient, cfg.Namespace, cfg.Timeout, cfg.Insecure, cfg.IncludePodEndpoints)
+		found, discoveredStats, discoverErr := discoverCluster(ctx, client, dynamicClient, cfg.Namespace, cfg.Timeout, cfg.Insecure, cfg.IncludePodEndpoints, cfg.Scan)
 		findings = append(findings, found...)
+		stats = discoveredStats
 		if discoverErr != nil {
 			findings = append(findings, failedFinding("kubernetes", "cluster-discovery", discoverErr))
 		}
 	}
 	sort.Slice(findings, func(i, j int) bool { return findings[i].Target < findings[j].Target })
-	return buildReport(findings)
+	r := buildReport(findings)
+	r.Scan = stats
+	return r
 }
 
 func serveDashboard(ctx context.Context, cfg dashboardConfig) error {

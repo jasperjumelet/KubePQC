@@ -16,12 +16,12 @@ import (
 // the caller because capability probes often target private PKI.
 func Connect(ctx context.Context, address, serverName string, timeout time.Duration, curves []tls.CurveID) error {
 	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
+	conn, err := (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{
 		ServerName:         serverName,
 		MinVersion:         tls.VersionTLS13,
 		CurvePreferences:   curves,
 		InsecureSkipVerify: true, // #nosec G402 -- caller separately validates the chain.
-	})
+	}}).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return err
 	}
@@ -51,12 +51,12 @@ func AllowsClassicalFallback(ctx context.Context, address, serverName string, ti
 // classical-only TLS 1.3 key-exchange probe.
 func AllowsTLS12(ctx context.Context, address, serverName string, timeout time.Duration) bool {
 	dialer := &net.Dialer{Timeout: timeout}
-	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
+	conn, err := (&tls.Dialer{NetDialer: dialer, Config: &tls.Config{
 		ServerName:         serverName,
 		MinVersion:         tls.VersionTLS12,
 		MaxVersion:         tls.VersionTLS12,
 		InsecureSkipVerify: true, // #nosec G402 -- caller separately validates the chain.
-	})
+	}}).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return false
 	}
