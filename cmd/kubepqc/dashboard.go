@@ -119,9 +119,17 @@ func serveDashboard(ctx context.Context, cfg dashboardConfig) error {
 
 func writeMetrics(w http.ResponseWriter, report report) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintln(w, "# HELP kubepqc_readiness_score PQC readiness score (0-100)")
+	fmt.Fprintln(w, "# HELP kubepqc_readiness_score Hybrid KEX readiness score (0-100) for assessed live TLS paths")
 	fmt.Fprintln(w, "# TYPE kubepqc_readiness_score gauge")
-	fmt.Fprintf(w, "kubepqc_readiness_score %d\n", report.Score)
+	if report.Score != nil {
+		fmt.Fprintf(w, "kubepqc_readiness_score %d\n", *report.Score)
+	}
+	fmt.Fprintln(w, "# HELP kubepqc_readiness_eligible_paths Live TLS paths eligible for readiness assessment")
+	fmt.Fprintln(w, "# TYPE kubepqc_readiness_eligible_paths gauge")
+	fmt.Fprintf(w, "kubepqc_readiness_eligible_paths %d\n", report.Readiness.EligiblePaths)
+	fmt.Fprintln(w, "# HELP kubepqc_readiness_assessed_paths Live TLS paths with conclusive KEX evidence")
+	fmt.Fprintln(w, "# TYPE kubepqc_readiness_assessed_paths gauge")
+	fmt.Fprintf(w, "kubepqc_readiness_assessed_paths %d\n", report.Readiness.AssessedPaths)
 	fmt.Fprintln(w, "# HELP kubepqc_findings_total Findings by classification")
 	fmt.Fprintln(w, "# TYPE kubepqc_findings_total gauge")
 	for _, metric := range []struct {

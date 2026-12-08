@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -14,11 +15,14 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/jasperjumelet/kubepqc/internal/certinventory"
 	"github.com/jasperjumelet/kubepqc/internal/tlsprobe"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
@@ -229,17 +233,43 @@ func isRawIP(host string) bool {
 	return net.ParseIP(cleaned) != nil
 }
 
-func isPlainHTTPPort(port int32, portName string) bool {
-	lowerName := strings.ToLower(portName)
-	if strings.Contains(lowerName, "http") && !strings.Contains(lowerName, "https") {
+const tlsPortsAnnotation = "security.kubepqc.io/tls-ports"
+
+// isLikelyTLSPort keeps readiness coverage focused on paths that Kubernetes
+// metadata identifies as TLS. A Service can opt a non-standard port in with
+// security.kubepqc.io/tls-ports: "8444,10443".
+func isLikelyTLSPort(service corev1.Service, port corev1.ServicePort) bool {
+	if listedTLSPort(service.Annotations[tlsPortsAnnotation], port.Port) {
 		return true
 	}
-	switch port {
-	case 80, 8080, 8000, 3000, 5000:
+	name := strings.ToLower(port.Name)
+	for _, marker := range []string{"https", "tls", "ssl", "grpcs", "amqps", "mqtts", "ldaps", "imaps", "pop3s"} {
+		if strings.Contains(name, marker) {
+			return true
+		}
+	}
+	if port.AppProtocol != nil {
+		protocol := strings.ToLower(*port.AppProtocol)
+		if strings.Contains(protocol, "https") || strings.Contains(protocol, "tls") || strings.Contains(protocol, "grpcs") {
+			return true
+		}
+	}
+	switch port.Port {
+	case 443, 8443, 9443, 10443:
 		return true
 	default:
 		return false
 	}
+}
+
+func listedTLSPort(value string, port int32) bool {
+	for _, candidate := range strings.Split(value, ",") {
+		parsed, err := strconv.ParseInt(strings.TrimSpace(candidate), 10, 32)
+		if err == nil && int32(parsed) == port {
+			return true
+		}
+	}
+	return false
 }
 
 func discoverCluster(ctx context.Context, client kubernetes.Interface, dynamicClient dynamic.Interface, namespace string, timeout time.Duration, insecure, includePodEndpoints bool, scanCfg scanConfig) ([]finding, scanStats, error) {
@@ -398,11 +428,13 @@ func probeServiceTasks(service corev1.Service, timeout time.Duration, insecure b
 		if port.Protocol != corev1.ProtocolTCP || port.Port <= 0 {
 			continue
 		}
-		if isPlainHTTPPort(port.Port, port.Name) {
+		if !isLikelyTLSPort(service, port) {
 			continue
 		}
 		target := net.JoinHostPort(service.Name+"."+service.Namespace+".svc.cluster.local", fmt.Sprint(port.Port))
-		results = append(results, probeTask(target, "service/"+service.Namespace+"/"+service.Name, timeout, insecure, false, false, cfg))
+		// An unreachable service is still an in-scope TLS path. Preserve it as
+		// unassessed evidence so readiness coverage cannot silently look complete.
+		results = append(results, probeTask(target, "service/"+service.Namespace+"/"+service.Name, timeout, insecure, true, false, cfg))
 	}
 	return results
 }
@@ -493,15 +525,23 @@ func scanOpenTCPPorts(ctx context.Context, host string, ports []discoveryv1.Endp
 
 func inspectSecret(secret corev1.Secret) finding {
 	f := finding{Target: "secret/" + secret.Namespace + "/" + secret.Name, Source: "tls-secret", Classification: unknown, Severity: "info"}
-	cert, err := firstCertificate(secret.Data[corev1.TLSCertKey])
+	raw, err := firstCertificateDER(secret.Data[corev1.TLSCertKey])
 	if err != nil {
 		f.Severity = "high"
 		f.Reasons = []string{"TLS Secret certificate cannot be parsed: " + err.Error()}
 		return f
 	}
-	f.CertificateAlgorithm, f.CertificateBits = certificateDetails(cert)
-	expires := cert.NotAfter
-	f.CertificateExpiresAt = &expires
+	metadata, metadataErr := certinventory.InspectDER(raw)
+	f.setCertificateInventory(metadata)
+	cert, err := x509.ParseCertificate(raw)
+	if err != nil {
+		f.Severity = "high"
+		f.Reasons = []string{"TLS Secret certificate is not supported by this Go X.509 parser: " + err.Error()}
+		if metadataErr != nil {
+			f.Reasons = append(f.Reasons, "Certificate algorithm metadata could not be fully decoded: "+metadataErr.Error())
+		}
+		return f
+	}
 	f.Classification, f.Severity, f.Reasons = evaluateCertificate(cert, f.CertificateBits)
 	return f
 }
@@ -593,8 +633,8 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 	}
 
 	cert := state.PeerCertificates[0]
-	alg, bits := certificateDetails(cert)
-	expires := cert.NotAfter
+	inventory := certinventory.Inspect(cert)
+	bits := inventory.PublicKeyBits
 	hybrid := probeHybrid(ctx, address, serverName, timeout)
 	classicalFallback := probeClassicalFallback(ctx, address, serverName, timeout)
 	tls12Fallback := probeTLS12Fallback(ctx, address, serverName, timeout)
@@ -603,15 +643,12 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 	trusted := chainErr == nil
 	class, sev, reasons := evaluateLive(cert, bits, state.Version, hybrid, classicalFallback, tls12Fallback, chainErr, insecure)
 
-	return finding{
+	f := finding{
 		Target:               target,
 		Source:               source,
 		Classification:       class,
 		TLSVersion:           tlsVersion(state.Version),
 		CipherSuite:          tls.CipherSuiteName(state.CipherSuite),
-		CertificateAlgorithm: alg,
-		CertificateBits:      bits,
-		CertificateExpiresAt: &expires,
 		CertTrusted:          &trusted,
 		HybridKEXSupported:   &hybrid,
 		ClassicalKEXFallback: &classicalFallback,
@@ -619,7 +656,9 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 		HybridKEXRequired:    &hybridRequired,
 		Severity:             sev,
 		Reasons:              reasons,
-	}, true, false
+	}
+	f.setCertificateInventory(inventory)
+	return f, true, false
 }
 
 func isTransientProbeError(err error) bool {
@@ -703,6 +742,14 @@ func normalizeEndpoint(raw string, allowRawIP bool) (string, string, error) {
 }
 
 func firstCertificate(raw []byte) (*x509.Certificate, error) {
+	der, err := firstCertificateDER(raw)
+	if err != nil {
+		return nil, err
+	}
+	return x509.ParseCertificate(der)
+}
+
+func firstCertificateDER(raw []byte) ([]byte, error) {
 	for {
 		block, rest := pem.Decode(raw)
 		if block == nil {
@@ -712,26 +759,19 @@ func firstCertificate(raw []byte) (*x509.Certificate, error) {
 		if block.Type != "CERTIFICATE" {
 			continue
 		}
-		return x509.ParseCertificate(block.Bytes)
+		return block.Bytes, nil
 	}
-	certs, err := x509.ParseCertificates(raw)
-	if err != nil || len(certs) == 0 {
-		if err == nil {
-			err = fmt.Errorf("no certificates")
-		}
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("no certificates")
+	}
+	var certificate asn1.RawValue
+	if _, err := asn1.Unmarshal(raw, &certificate); err != nil {
 		return nil, err
 	}
-	return certs[0], nil
-}
-
-func certificateDetails(cert *x509.Certificate) (string, int) {
-	algorithm := cert.SignatureAlgorithm.String()
-	switch key := cert.PublicKey.(type) {
-	case interface{ Size() int }:
-		return algorithm, key.Size() * 8
-	default:
-		return algorithm, 0
+	if certificate.Class != asn1.ClassUniversal || certificate.Tag != asn1.TagSequence || !certificate.IsCompound {
+		return nil, fmt.Errorf("first certificate is not an ASN.1 sequence")
 	}
+	return certificate.FullBytes, nil
 }
 
 func evaluateLive(cert *x509.Certificate, bits int, version uint16, hybrid, classicalFallback, tls12Fallback bool, chainErr error, insecure bool) (classification, string, []string) {
@@ -791,6 +831,8 @@ func tlsVersion(version uint16) string {
 }
 
 func buildReport(findings []finding) report {
+	findings = mergeInventoryFindings(findings)
+	sort.Slice(findings, func(i, j int) bool { return findings[i].Target < findings[j].Target })
 	r := report{GeneratedAt: time.Now().UTC(), Findings: findings}
 	seenPods := make(map[string]struct{})
 	for _, f := range findings {
@@ -826,15 +868,91 @@ func buildReport(findings []finding) report {
 			}
 		}
 	}
-	total := r.Summary.PQCReady + r.Summary.HybridRequired + r.Summary.HybridReady + r.Summary.QuantumVulnerable + r.Summary.Unknown
-	if total > 0 {
-		r.Score = (r.Summary.PQCReady*100 + r.Summary.HybridRequired*90 + r.Summary.HybridReady*75) / total
+	for _, f := range findings {
+		if !isEligibleTLSPath(f) {
+			continue
+		}
+		r.Readiness.EligiblePaths++
+		if !hasConclusiveKEXEvidence(f) {
+			r.Readiness.UnassessedPaths++
+			continue
+		}
+
+		r.Readiness.AssessedPaths++
+		switch f.Classification {
+		case hybridRequired:
+			r.Readiness.HybridRequiredPaths++
+		case hybridReady:
+			r.Readiness.HybridAvailablePaths++
+		default:
+			r.Readiness.HybridNotObservedPaths++
+		}
+	}
+	if r.Readiness.EligiblePaths > 0 {
+		r.Readiness.CoveragePercent = r.Readiness.AssessedPaths * 100 / r.Readiness.EligiblePaths
+	}
+	if r.Readiness.AssessedPaths > 0 {
+		value := (r.Readiness.HybridRequiredPaths*100 + r.Readiness.HybridAvailablePaths*75) / r.Readiness.AssessedPaths
+		r.Score = &value
 	}
 	return r
 }
 
+// mergeInventoryFindings presents one open-port inventory row per Pod even
+// when Kubernetes publishes that Pod through more than one EndpointSlice.
+func mergeInventoryFindings(findings []finding) []finding {
+	merged := make(map[string]finding)
+	result := make([]finding, 0, len(findings))
+	for _, f := range findings {
+		if !strings.HasPrefix(f.Source, "pod/") || len(f.OpenPorts) == 0 {
+			result = append(result, f)
+			continue
+		}
+		existing, found := merged[f.Source]
+		if !found {
+			existing = f
+			existing.Target = f.Source
+			existing.OpenPorts = nil
+		}
+		portSet := make(map[int]struct{}, len(existing.OpenPorts)+len(f.OpenPorts))
+		for _, port := range existing.OpenPorts {
+			portSet[port] = struct{}{}
+		}
+		for _, port := range f.OpenPorts {
+			portSet[port] = struct{}{}
+		}
+		existing.OpenPorts = existing.OpenPorts[:0]
+		for port := range portSet {
+			existing.OpenPorts = append(existing.OpenPorts, port)
+		}
+		sort.Ints(existing.OpenPorts)
+		existing.HasPort443 = slices.Contains(existing.OpenPorts, 443)
+		existing.Reasons = []string{fmt.Sprintf("Open TCP ports: %v", existing.OpenPorts)}
+		merged[f.Source] = existing
+	}
+	for _, f := range merged {
+		result = append(result, f)
+	}
+	return result
+}
+
+// isEligibleTLSPath deliberately excludes inventory and configuration
+// evidence. A score is meaningful only for a live TLS endpoint KubePQC was
+// asked to probe.
+func isEligibleTLSPath(f finding) bool {
+	return f.Source == "explicit-endpoint" || strings.HasPrefix(f.Source, "ingress/") || strings.HasPrefix(f.Source, "service/")
+}
+
+func hasConclusiveKEXEvidence(f finding) bool {
+	return f.HybridKEXSupported != nil && f.ClassicalKEXFallback != nil && f.TLS12Fallback != nil
+}
+
 func printText(r report) {
-	fmt.Printf("PQC readiness score: %d/100\n", r.Score)
+	if r.Score == nil {
+		fmt.Println("Hybrid KEX readiness: not rated (no assessed live TLS paths)")
+	} else {
+		fmt.Printf("Hybrid KEX readiness: %d/100 (%d/%d paths assessed; coverage %d%%)\n", *r.Score, r.Readiness.AssessedPaths, r.Readiness.EligiblePaths, r.Readiness.CoveragePercent)
+	}
 	if len(r.PortOverview) > 0 {
 		fmt.Println("Targets with open TCP ports:")
 		for _, p := range r.PortOverview {

@@ -26,6 +26,14 @@ The chart should not require an external database, public egress, or a
 JavaScript server runtime. It needs a read-only Kubernetes identity, local
 probe results, and an optional CA bundle.
 
+Certificate algorithm inventory is kept in a dedicated internal package. Its
+OID-to-family table is deliberately data-only and emits `classical`,
+`post-quantum`, `unsupported`, or `unknown` independently for public keys and
+signatures.
+Both live-probe and TLS-Secret adapters map that same metadata into the report
+schema, so adding a future ML-DSA or SLH-DSA parser does not require changing
+scanner scheduling, KEX classification, or report consumers.
+
 ## Production milestones
 
 1. Complete namespace-scoped chart RBAC so the documented restricted mode is

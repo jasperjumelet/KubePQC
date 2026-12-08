@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"time"
+
+	"github.com/jasperjumelet/kubepqc/internal/certinventory"
 )
 
 type classification string
@@ -18,24 +20,63 @@ const (
 )
 
 type finding struct {
-	Target               string         `json:"target"`
-	Source               string         `json:"source"`
-	Classification       classification `json:"classification"`
-	TLSVersion           string         `json:"tlsVersion,omitempty"`
-	CipherSuite          string         `json:"cipherSuite,omitempty"`
-	CertificateAlgorithm string         `json:"certificateAlgorithm,omitempty"`
-	CertificateBits      int            `json:"certificateBits,omitempty"`
-	CertificateExpiresAt *time.Time     `json:"certificateExpiresAt,omitempty"`
-	CertTrusted          *bool          `json:"certTrusted,omitempty"`
-	HybridKEXSupported   *bool          `json:"hybridKexSupported,omitempty"`
-	ClassicalKEXFallback *bool          `json:"classicalKexFallback,omitempty"`
-	TLS12Fallback        *bool          `json:"tls12Fallback,omitempty"`
-	HybridKEXRequired    *bool          `json:"hybridKexRequired,omitempty"`
-	OpenPorts            []int          `json:"openPorts,omitempty"`
-	HasPort443           bool           `json:"hasPort443,omitempty"`
-	Severity             string         `json:"severity"`
-	ErrorCategory        string         `json:"errorCategory,omitempty"`
-	Reasons              []string       `json:"reasons"`
+	Target         string         `json:"target"`
+	Source         string         `json:"source"`
+	Classification classification `json:"classification"`
+	TLSVersion     string         `json:"tlsVersion,omitempty"`
+	CipherSuite    string         `json:"cipherSuite,omitempty"`
+	// CertificateAlgorithm and CertificateBits are retained for report-schema
+	// compatibility. New consumers should use the independent public-key and
+	// signature inventory fields below.
+	CertificateAlgorithm          string               `json:"certificateAlgorithm,omitempty"`
+	CertificateBits               int                  `json:"certificateBits,omitempty"`
+	CertificatePublicKeyAlgorithm string               `json:"certificatePublicKeyAlgorithm,omitempty"`
+	CertificatePublicKeyOID       string               `json:"certificatePublicKeyOid,omitempty"`
+	CertificatePublicKeyFamily    string               `json:"certificatePublicKeyFamily,omitempty"`
+	CertificatePublicKeyStatus    certinventory.Status `json:"certificatePublicKeyStatus,omitempty"`
+	CertificateSignatureAlgorithm string               `json:"certificateSignatureAlgorithm,omitempty"`
+	CertificateSignatureOID       string               `json:"certificateSignatureOid,omitempty"`
+	CertificateSignatureFamily    string               `json:"certificateSignatureFamily,omitempty"`
+	CertificateSignatureStatus    certinventory.Status `json:"certificateSignatureStatus,omitempty"`
+	CertificateIssuer             string               `json:"certificateIssuer,omitempty"`
+	CertificateSubject            string               `json:"certificateSubject,omitempty"`
+	CertificateNotBefore          *time.Time           `json:"certificateNotBefore,omitempty"`
+	CertificateExpiresAt          *time.Time           `json:"certificateExpiresAt,omitempty"`
+	CertTrusted                   *bool                `json:"certTrusted,omitempty"`
+	HybridKEXSupported            *bool                `json:"hybridKexSupported,omitempty"`
+	ClassicalKEXFallback          *bool                `json:"classicalKexFallback,omitempty"`
+	TLS12Fallback                 *bool                `json:"tls12Fallback,omitempty"`
+	HybridKEXRequired             *bool                `json:"hybridKexRequired,omitempty"`
+	OpenPorts                     []int                `json:"openPorts,omitempty"`
+	HasPort443                    bool                 `json:"hasPort443,omitempty"`
+	Severity                      string               `json:"severity"`
+	ErrorCategory                 string               `json:"errorCategory,omitempty"`
+	Reasons                       []string             `json:"reasons"`
+}
+
+// setCertificateInventory centralizes the report schema mapping so TLS probes
+// and TLS Secret inspection describe certificate algorithms identically.
+func (f *finding) setCertificateInventory(metadata certinventory.Metadata) {
+	f.CertificateAlgorithm = metadata.Signature.Name
+	f.CertificateBits = metadata.PublicKeyBits
+	f.CertificatePublicKeyAlgorithm = metadata.PublicKey.Name
+	f.CertificatePublicKeyOID = metadata.PublicKey.OID
+	f.CertificatePublicKeyFamily = metadata.PublicKey.Family
+	f.CertificatePublicKeyStatus = metadata.PublicKey.Status
+	f.CertificateSignatureAlgorithm = metadata.Signature.Name
+	f.CertificateSignatureOID = metadata.Signature.OID
+	f.CertificateSignatureFamily = metadata.Signature.Family
+	f.CertificateSignatureStatus = metadata.Signature.Status
+	f.CertificateIssuer = metadata.Issuer
+	f.CertificateSubject = metadata.Subject
+	if !metadata.NotBefore.IsZero() {
+		notBefore := metadata.NotBefore
+		f.CertificateNotBefore = &notBefore
+	}
+	if !metadata.NotAfter.IsZero() {
+		notAfter := metadata.NotAfter
+		f.CertificateExpiresAt = &notAfter
+	}
 }
 
 type podPortSummary struct {
@@ -46,13 +87,30 @@ type podPortSummary struct {
 }
 
 type report struct {
-	GeneratedAt   time.Time        `json:"generatedAt"`
-	Score         int              `json:"score"`
+	GeneratedAt time.Time `json:"generatedAt"`
+	// Score is the Hybrid KEX readiness score for assessed, live TLS paths.
+	// It is nil when no such path was assessed; zero would incorrectly imply
+	// that a cluster with no TLS targets is known to be unready.
+	Score         *int             `json:"score"`
+	Readiness     readiness        `json:"readiness"`
 	Summary       summary          `json:"summary"`
 	PortOverview  []podPortSummary `json:"portOverview,omitempty"`
 	Pod443Targets []podPortSummary `json:"pod443Targets,omitempty"`
 	Findings      []finding        `json:"findings"`
 	Scan          scanStats        `json:"scan"`
+}
+
+// readiness makes the scope and completeness of Score explicit. Inventory
+// records (Secrets, cert-manager, mesh enrollment, and open ports) are never
+// included in this calculation.
+type readiness struct {
+	EligiblePaths          int `json:"eligiblePaths"`
+	AssessedPaths          int `json:"assessedPaths"`
+	UnassessedPaths        int `json:"unassessedPaths"`
+	CoveragePercent        int `json:"coveragePercent"`
+	HybridRequiredPaths    int `json:"hybridRequiredPaths"`
+	HybridAvailablePaths   int `json:"hybridAvailablePaths"`
+	HybridNotObservedPaths int `json:"hybridNotObservedPaths"`
 }
 
 type summary struct {

@@ -19,6 +19,7 @@ standards and reporting paths are in [CONTRIBUTING.md](CONTRIBUTING.md),
 
 - Discovers TLS Secrets, Ingresses, ClusterIP Services, and ready EndpointSlice addresses.
 - Makes real TLS handshakes and reports TLS version, cipher suite, certificate information, expiry, and hybrid KEX support.
+- Inventories certificate public-key and signature algorithms independently, including signature OIDs, issuer, subject, and validity for TLS Secrets and live TLS endpoints.
 - Tests `X25519MLKEM768` support with Go's TLS implementation.
 - Distinguishes `Hybrid-Ready` from `Hybrid-Required` by testing classical-only fallback.
 - Provides a local dashboard, JSON report API, health endpoint, and Prometheus metrics.
@@ -74,6 +75,23 @@ For a namespace-restricted installation, set `rbac.clusterWide=false`, configure
 See [scanner scheduling](docs/scanner-scheduling.md) for queueing,
 cancellation, retry, error-category, and evidence-preservation semantics.
 
+### Selecting Service TLS paths
+
+KubePQC scores Service ports only when Kubernetes metadata identifies them as
+TLS (for example, a port named `https` or `tls`, `appProtocol: https`, or port
+`443`, `8443`, `9443`, or `10443`). This prevents metrics, databases, and
+other ordinary TCP ports from lowering TLS evidence coverage. Include a
+non-standard TLS listener explicitly:
+
+```yaml
+metadata:
+  annotations:
+    security.kubepqc.io/tls-ports: "8444,10443"
+```
+
+EndpointSlice open-port discovery remains inventory-only and never affects the
+readiness score.
+
 ## Namespace PQC audit policies
 
 The chart installs the namespaced `PQCTransportPolicy` custom resource. Create
@@ -117,14 +135,25 @@ scanner:
 The dashboard exposes metrics at `/metrics`:
 
 - `kubepqc_findings_total`
-- `kubepqc_readiness_score`
+- `kubepqc_readiness_score` (emitted only when at least one live TLS path was assessed)
+- `kubepqc_readiness_eligible_paths`
+- `kubepqc_readiness_assessed_paths`
 - `kubepqc_last_scan_timestamp_seconds`
 
 ## Post-quantum terminology
 
-`Hybrid-Ready` means an endpoint accepts TLS 1.3 `X25519MLKEM768` hybrid key exchange. This is useful protection against store-now-decrypt-later attacks when it is negotiated.
+`Hybrid-Ready` means an endpoint accepts TLS 1.3 `X25519MLKEM768` hybrid key exchange. This is useful protection against store-now-decrypt-later attacks when it is negotiated. The dashboard's Hybrid KEX readiness score covers only assessed live TLS paths; it is not a general PQC-security score. It always presents evidence coverage alongside the score and is `Not rated` when no live TLS path was assessed.
 
 Most deployed certificates are still RSA or ECDSA signed. A `Hybrid-Ready` endpoint is therefore not fully PQC-authenticated. See [ARCHITECTURE.md](ARCHITECTURE.md) for the architecture and roadmap.
+
+Certificate findings include independent `certificatePublicKey*` and
+`certificateSignature*` fields in JSON. KubePQC recognizes classical RSA and
+ECDSA and reserves explicit `unsupported` inventory status for standardized
+ML-DSA and SLH-DSA OIDs that the current Go X.509 parser cannot validate
+(or `post-quantum` when a supported parser recognizes them).
+Unrecognized OIDs remain `unknown`; they are never reported as either
+classical or post-quantum. See [the certificate signature inventory](docs/evidence-model.md#certificate-signature-inventory)
+for field and evidence semantics.
 
 See [docs/evidence-model.md](docs/evidence-model.md) for the exact edge,
 certificate-trust, cert-manager, and Linkerd-enrollment evidence semantics.
