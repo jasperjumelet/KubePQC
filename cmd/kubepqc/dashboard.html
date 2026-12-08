@@ -57,12 +57,47 @@
       box-shadow: 0 0 10px var(--green);
       margin-right: 7px;
     }
-    .hero { margin: 29px 0 19px; align-items: end; }
+    .hero { margin: 29px 0 19px; align-items: stretch; }
     .hero h2 { font-size: 25px; letter-spacing: -0.4px; margin: 0; }
     .hero p { margin: 5px 0 0; color: var(--muted); }
-    .score { text-align: right; }
-    .score b { font-size: 34px; }
-    .score span { color: var(--muted); }
+    .score {
+      min-width: min(100%, 510px);
+      padding: 16px 18px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 7px 16px;
+      align-items: center;
+      background: linear-gradient(120deg, rgba(22, 56, 98, 0.92), rgba(16, 31, 53, 0.96));
+      border: 1px solid #31547f;
+      border-radius: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    }
+    .score-value { grid-row: span 2; line-height: 1; white-space: nowrap; }
+    .score-value b { font-size: clamp(35px, 4vw, 52px); letter-spacing: -2.5px; }
+    .score-value small { color: var(--muted); font-size: 15px; margin-left: 3px; letter-spacing: 0; }
+    .score-copy { min-width: 0; }
+    .eyebrow { color: #a8cbff; font-size: 10px; font-weight: 750; letter-spacing: 1px; text-transform: uppercase; }
+    .score-copy strong { display: block; margin-top: 2px; font-size: 15px; }
+    .score-copy span { display: block; color: var(--muted); margin-top: 1px; font-size: 12px; }
+    .score-status {
+      justify-self: start;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: #47391d;
+      color: #f9d97e;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .score-status.complete { background: #153c32; color: #70e9b8; }
+    .score-status.unrated { background: #263758; color: #b7d0ff; }
+    .coverage-track {
+      grid-column: 1 / -1;
+      height: 5px;
+      border-radius: 99px;
+      overflow: hidden;
+      background: rgba(5, 14, 27, 0.68);
+    }
+    .coverage-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f1c76d, #83b8ff); }
     .cards {
       display: grid;
       grid-template-columns: repeat(6, minmax(120px, 1fr));
@@ -156,6 +191,7 @@
     .b-warn { background: #47391d; color: #f9d97e; }
     .b-bad { background: #492629; color: #ffafa9; }
     .b-info { background: #263758; color: #b7d0ff; }
+    .action { display: block; margin-top: 5px; color: #c9d9ee; font-size: 11px; }
     .empty { padding: 32px; text-align: center; color: var(--muted); }
     .foot { padding: 12px 16px; color: var(--muted); font-size: 12px; }
     @media (max-width: 1050px) {
@@ -164,7 +200,7 @@
     @media (max-width: 700px) {
       .shell { padding: 16px; }
       .top, .hero, .toolbar { align-items: stretch; flex-direction: column; }
-      .score { text-align: left; }
+      .score { min-width: 0; }
       .cards { grid-template-columns: repeat(2, 1fr); }
       input { width: 100%; min-width: 0; }
     }
@@ -190,28 +226,37 @@
         <h2>Security posture by traffic path</h2>
         <p>Follow traffic from the public edge, between workloads, and across Kubernetes nodes.</p>
       </div>
-      <div class="score"><b id="score">—</b><span> / 100 TLS readiness</span></div>
+      <div class="score" aria-live="polite">
+        <div class="score-value"><b id="score">—</b><small>/100</small></div>
+        <div class="score-copy">
+          <div class="eyebrow">Hybrid KEX readiness</div>
+          <strong id="score-label">Waiting for live TLS evidence</strong>
+          <span id="score-detail">A score appears after at least one path is assessed.</span>
+        </div>
+        <div class="score-status unrated" id="score-status">Not rated</div>
+        <div class="coverage-track" aria-label="Evidence coverage"><i id="coverage-bar" style="width:0%"></i></div>
+      </div>
     </section>
 
     <section class="cards">
+      <div class="card"><label>Eligible TLS paths</label><strong id="eligible">0</strong></div>
+      <div class="card"><label>Evidence coverage</label><strong id="coverage">0%</strong></div>
       <div class="card"><label>Hybrid required</label><strong class="good" id="required">0</strong></div>
-      <div class="card"><label>Hybrid ready</label><strong class="warn" id="ready">0</strong></div>
-      <div class="card"><label>Needs attention</label><strong class="bad" id="risk">0</strong></div>
-      <div class="card"><label>Discovered ports</label><strong id="ports">0</strong></div>
+      <div class="card"><label>Unassessed paths</label><strong class="bad" id="unassessed">0</strong></div>
     </section>
 
     <p class="notice">
-      A result applies only to its own traffic path. Edge TLS does not prove pod-to-pod encryption; node-to-node encryption does not prove workload identity. ML-KEM evidence is required before any path is called post-quantum.
+      The score covers only assessed, live TLS paths. “Needs assessment” means KubePQC could not establish TLS evidence for that path; it is not a vulnerability verdict. Use the recommended next step in the finding to resolve it. Hybrid KEX capability does not prove PQC certificate authentication or that ordinary traffic negotiated hybrid KEX.
     </p>
 
     <section class="panel">
       <div class="panel-head">
-        <h3 id="title">All findings</h3>
+        <h3 id="title">TLS overview</h3>
         <p class="muted" id="count">Loading…</p>
         <nav class="tabs">
-          <button class="tab active" data-view="ALL">Overview</button>
+          <button class="tab active" data-view="TLS">TLS overview</button>
           <button class="tab" data-view="EDGE">Edge & Ingress</button>
-          <button class="tab" data-view="POD">Pod-to-Pod</button>
+          <button class="tab" data-view="INTERNAL">In-cluster TLS</button>
           <button class="tab" data-view="CERTS">Certificates</button>
           <button class="tab" data-view="DISCOVERY">Discovery & Open Ports</button>
         </nav>
@@ -251,12 +296,13 @@
   </main>
 
   <script>
-    let report = { findings: [], portOverview: [] }, view = 'ALL', filter = 'ALL';
+    let report = { findings: [], portOverview: [] }, view = 'TLS', filter = 'ALL';
     const e = id => document.getElementById(id);
     const names = {
+      TLS: 'TLS overview',
       ALL: 'All findings',
       EDGE: 'Edge & Ingress',
-      POD: 'Pod-to-Pod',
+      INTERNAL: 'In-cluster TLS',
       CERTS: 'Certificates',
       DISCOVERY: 'Discovery & Open Ports'
     };
@@ -264,16 +310,48 @@
     function layer(f) {
       const s = f.source || '';
       if (s.startsWith('ingress/') || s === 'explicit-endpoint') return 'EDGE';
-      if (s === 'service-mesh' || s.startsWith('service/')) return 'POD';
+      if (s === 'service-mesh' || s.startsWith('service/')) return 'INTERNAL';
       if (s === 'tls-secret' || s === 'cert-manager') return 'CERTS';
       if (s.startsWith('pod/')) return 'DISCOVERY';
-      return 'POD';
+      return 'INTERNAL';
+    }
+
+    function certificateEvidence(f) {
+      if (!f.certificatePublicKeyAlgorithm && !f.certificateSignatureAlgorithm) return '';
+      const parts = [];
+      if (f.certificatePublicKeyAlgorithm) {
+        parts.push(`Public key: ${f.certificatePublicKeyAlgorithm}${f.certificatePublicKeyStatus ? ` (${f.certificatePublicKeyStatus})` : ''}`);
+      }
+      if (f.certificateSignatureAlgorithm) {
+        const oid = f.certificateSignatureOid ? `, OID ${f.certificateSignatureOid}` : '';
+        parts.push(`Signature: ${f.certificateSignatureAlgorithm}${f.certificateSignatureStatus ? ` (${f.certificateSignatureStatus})` : ''}${oid}`);
+      }
+      return parts.join('; ');
+    }
+
+    function isEligibleTLSPath(f) {
+      const s = f.source || '';
+      return s === 'explicit-endpoint' || s.startsWith('ingress/') || s.startsWith('service/');
+    }
+
+    function assessment(f) {
+      if (f.classification !== 'Unknown') return { label: f.classification || 'Not classified', tone: badge(f.classification) };
+      if (!isEligibleTLSPath(f)) return { label: 'Inventory only', tone: 'b-info', action: 'This record is not a live TLS assessment.' };
+      const actions = {
+        timeout: ['Timed out', 'Confirm the service is reachable and increase the scan timeout if it is slow.'],
+        dns: ['Name not resolved', 'Verify the Service or Ingress hostname and cluster DNS.'],
+        'connection-refused': ['TLS not reachable', 'Confirm the port is listening and that a TLS endpoint is expected here.'],
+        'tls-handshake': ['TLS not confirmed', 'Verify this port serves TLS; exclude plaintext or metrics ports from TLS scope.'],
+        canceled: ['Scan interrupted', 'Run the scan again when the scanner can complete.']
+      };
+      const result = actions[f.errorCategory] || ['Needs assessment', 'Review the evidence and retry this path.'];
+      return { label: result[0], tone: 'b-warn', action: result[1] };
     }
 
     function badge(c) {
       if (c === 'PQC-Ready' || c === 'Hybrid-Required') return 'b-good';
       if (c === 'Hybrid-Ready') return 'b-warn';
-      if (c === 'Quantum-Vulnerable' || c === 'Unknown') return 'b-bad';
+      if (c === 'Quantum-Vulnerable') return 'b-bad';
       return 'b-info';
     }
 
@@ -294,8 +372,9 @@
       let n = 0;
 
       for (const f of report.findings || []) {
-        const current = layer(f), evidence = (f.reasons || []).join('; ');
-        if (view !== 'ALL' && current !== view) continue;
+        const current = layer(f), evidence = [(f.reasons || []).join('; '), certificateEvidence(f)].filter(Boolean).join('; '), state = assessment(f);
+        if (view === 'TLS' && !['EDGE', 'INTERNAL'].includes(current)) continue;
+        if (view !== 'TLS' && view !== 'ALL' && current !== view) continue;
         if (filter === 'ATTENTION' ? !attention(f.classification) : filter !== 'ALL' && f.classification !== filter) continue;
         if (q && !(`${f.target} ${f.source} ${evidence}`.toLowerCase().includes(q))) continue;
         n++;
@@ -303,9 +382,15 @@
         const row = document.createElement('tr');
         const status = document.createElement('td');
         const tag = document.createElement('span');
-        tag.className = 'badge ' + badge(f.classification || 'Unknown');
-        tag.textContent = f.classification || 'Unknown';
+        tag.className = 'badge ' + state.tone;
+        tag.textContent = state.label;
         status.append(tag);
+        if (state.action) {
+          const action = document.createElement('span');
+          action.className = 'action';
+          action.textContent = state.action;
+          status.append(action);
+        }
         row.append(status);
 
         textCell(row, f.target || '—', 'target');
@@ -343,13 +428,27 @@
       try {
         const r = await fetch('/api/report');
         report = await r.json();
-        const s = report.summary || {};
         e('meta').textContent = 'Last scan ' + new Date(report.generatedAt).toLocaleString();
-        e('score').textContent = report.score ?? 0;
-        e('required').textContent = s.hybridRequired ?? 0;
-        e('ready').textContent = s.hybridReady ?? 0;
-        e('risk').textContent = (s.quantumVulnerable ?? 0) + (s.unknown ?? 0);
-        e('ports').textContent = (report.portOverview || []).length;
+        const readiness = report.readiness || {};
+        const assessed = readiness.assessedPaths ?? 0;
+        const eligible = readiness.eligiblePaths ?? 0;
+        const coverage = readiness.coveragePercent ?? 0;
+        const unrated = report.score == null;
+        const complete = !unrated && coverage >= 90;
+        e('score').textContent = unrated ? '—' : report.score;
+        e('score-label').textContent = unrated ? 'No assessed live TLS paths' : `${assessed} of ${eligible} paths assessed`;
+        e('score-detail').textContent = unrated
+          ? 'A score appears after at least one path is assessed.'
+          : complete
+          ? `Evidence coverage is ${coverage}%.`
+          : `${readiness.unassessedPaths ?? 0} paths still need assessment.`;
+        e('score-status').textContent = unrated ? 'Not rated' : complete ? 'Evidence complete' : 'Partial evidence';
+        e('score-status').className = 'score-status ' + (unrated ? 'unrated' : complete ? 'complete' : '');
+        e('coverage-bar').style.width = `${Math.max(0, Math.min(100, coverage))}%`;
+        e('eligible').textContent = eligible;
+        e('coverage').textContent = `${coverage}%`;
+        e('required').textContent = readiness.hybridRequiredPaths ?? 0;
+        e('unassessed').textContent = readiness.unassessedPaths ?? 0;
         render();
       } catch (_) {
         e('meta').textContent = 'Unable to load live inventory';
