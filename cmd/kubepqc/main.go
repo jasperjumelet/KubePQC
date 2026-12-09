@@ -22,7 +22,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jasperjumelet/kubepqc/internal/assessment"
 	"github.com/jasperjumelet/kubepqc/internal/certinventory"
+	"github.com/jasperjumelet/kubepqc/internal/standards"
 	"github.com/jasperjumelet/kubepqc/internal/tlsprobe"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
@@ -81,7 +83,6 @@ func main() {
 	}
 	if serve {
 		discover = true
-		includePodEndpoints = true
 	}
 	if len(endpoints) == 0 && !discover {
 		fs.Usage()
@@ -779,27 +780,31 @@ func evaluateLive(cert *x509.Certificate, bits int, version uint16, hybrid, clas
 	if chainErr != nil && !insecure {
 		reasons = append(reasons, "Certificate trust/SAN check failed (inspected anyway): "+chainErr.Error())
 	}
-	if version < tls.VersionTLS13 {
+	posture := assessment.ClassifyKEX(assessment.KEXInput{
+		TLS13Available:    version >= tls.VersionTLS13,
+		HybridSupported:   hybrid,
+		ClassicalFallback: classicalFallback,
+		TLS12Fallback:     tls12Fallback,
+	})
+	if posture == assessment.KEXNotObserved && version < tls.VersionTLS13 {
 		reasons = append(reasons, "TLS 1.3 is required for hybrid PQC key exchange")
 		return quantumVulnerable, "high", reasons
 	}
-	if hybrid {
+	switch posture {
+	case assessment.KEXHybridRequired:
 		strictness := tlsprobe.DescribeStrictness(hybrid, classicalFallback)
-		if !classicalFallback && !tls12Fallback {
-			return hybridRequired, "medium", append(reasons, "Post-quantum KEX enforcement: enabled; "+strictness+"; certificate signature remains classical")
-		}
+		return hybridRequired, "medium", append(reasons, "Post-quantum KEX enforcement: enabled; "+strictness+"; certificate signature remains classical")
+	case assessment.KEXHybridAvailable:
+		strictness := tlsprobe.DescribeStrictness(hybrid, classicalFallback)
 		if tls12Fallback {
 			return hybridReady, "medium", append(reasons, "Hybrid is supported but TLS 1.2 fallback remains enabled; strict post-quantum KEX enforcement is not active")
 		}
-		if class == quantumVulnerable {
-			return hybridReady, "medium", append(reasons, strictness+"; certificate signature remains classical")
-		}
-		return hybridReady, "low", append(reasons, strictness)
+		return hybridReady, "medium", append(reasons, strictness+"; certificate signature remains classical")
+	default:
+		_ = class
+		_ = severity
+		return quantumVulnerable, "high", append(reasons, "Endpoint does not accept X25519MLKEM768 hybrid key exchange")
 	}
-	if class == pqcReady {
-		return pqcReady, severity, reasons
-	}
-	return quantumVulnerable, "high", append(reasons, "Endpoint does not accept X25519MLKEM768 hybrid key exchange")
 }
 
 func evaluateCertificate(cert *x509.Certificate, bits int) (classification, string, []string) {
@@ -832,8 +837,18 @@ func tlsVersion(version uint16) string {
 
 func buildReport(findings []finding) report {
 	findings = mergeInventoryFindings(findings)
+	generatedAt := time.Now().UTC()
+	for i := range findings {
+		if findings[i].HybridKEXSupported != nil && *findings[i].HybridKEXSupported {
+			findings[i].HybridKEXNISTStandards = standards.ForAlgorithm("ml-kem")
+		}
+		findings[i].Evidence = normalizedEvidence(findings[i], generatedAt)
+	}
 	sort.Slice(findings, func(i, j int) bool { return findings[i].Target < findings[j].Target })
-	r := report{GeneratedAt: time.Now().UTC(), Findings: findings}
+	r := newReport()
+	r.GeneratedAt = generatedAt
+	r.NISTCatalogVersion = standards.CatalogVersion
+	r.Findings = findings
 	seenPods := make(map[string]struct{})
 	for _, f := range findings {
 		switch f.Classification {

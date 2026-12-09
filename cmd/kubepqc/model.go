@@ -5,6 +5,9 @@ import (
 	"time"
 
 	"github.com/jasperjumelet/kubepqc/internal/certinventory"
+	"github.com/jasperjumelet/kubepqc/internal/evidence"
+	reportcontract "github.com/jasperjumelet/kubepqc/internal/report"
+	"github.com/jasperjumelet/kubepqc/internal/standards"
 )
 
 type classification string
@@ -28,30 +31,37 @@ type finding struct {
 	// CertificateAlgorithm and CertificateBits are retained for report-schema
 	// compatibility. New consumers should use the independent public-key and
 	// signature inventory fields below.
-	CertificateAlgorithm          string               `json:"certificateAlgorithm,omitempty"`
-	CertificateBits               int                  `json:"certificateBits,omitempty"`
-	CertificatePublicKeyAlgorithm string               `json:"certificatePublicKeyAlgorithm,omitempty"`
-	CertificatePublicKeyOID       string               `json:"certificatePublicKeyOid,omitempty"`
-	CertificatePublicKeyFamily    string               `json:"certificatePublicKeyFamily,omitempty"`
-	CertificatePublicKeyStatus    certinventory.Status `json:"certificatePublicKeyStatus,omitempty"`
-	CertificateSignatureAlgorithm string               `json:"certificateSignatureAlgorithm,omitempty"`
-	CertificateSignatureOID       string               `json:"certificateSignatureOid,omitempty"`
-	CertificateSignatureFamily    string               `json:"certificateSignatureFamily,omitempty"`
-	CertificateSignatureStatus    certinventory.Status `json:"certificateSignatureStatus,omitempty"`
-	CertificateIssuer             string               `json:"certificateIssuer,omitempty"`
-	CertificateSubject            string               `json:"certificateSubject,omitempty"`
-	CertificateNotBefore          *time.Time           `json:"certificateNotBefore,omitempty"`
-	CertificateExpiresAt          *time.Time           `json:"certificateExpiresAt,omitempty"`
-	CertTrusted                   *bool                `json:"certTrusted,omitempty"`
-	HybridKEXSupported            *bool                `json:"hybridKexSupported,omitempty"`
-	ClassicalKEXFallback          *bool                `json:"classicalKexFallback,omitempty"`
-	TLS12Fallback                 *bool                `json:"tls12Fallback,omitempty"`
-	HybridKEXRequired             *bool                `json:"hybridKexRequired,omitempty"`
-	OpenPorts                     []int                `json:"openPorts,omitempty"`
-	HasPort443                    bool                 `json:"hasPort443,omitempty"`
-	Severity                      string               `json:"severity"`
-	ErrorCategory                 string               `json:"errorCategory,omitempty"`
-	Reasons                       []string             `json:"reasons"`
+	CertificateAlgorithm              string                `json:"certificateAlgorithm,omitempty"`
+	CertificateBits                   int                   `json:"certificateBits,omitempty"`
+	CertificatePublicKeyAlgorithm     string                `json:"certificatePublicKeyAlgorithm,omitempty"`
+	CertificatePublicKeyOID           string                `json:"certificatePublicKeyOid,omitempty"`
+	CertificatePublicKeyFamily        string                `json:"certificatePublicKeyFamily,omitempty"`
+	CertificatePublicKeyStatus        certinventory.Status  `json:"certificatePublicKeyStatus,omitempty"`
+	CertificatePublicKeyNISTStandards []standards.Reference `json:"certificatePublicKeyNistStandards,omitempty"`
+	CertificateSignatureAlgorithm     string                `json:"certificateSignatureAlgorithm,omitempty"`
+	CertificateSignatureOID           string                `json:"certificateSignatureOid,omitempty"`
+	CertificateSignatureFamily        string                `json:"certificateSignatureFamily,omitempty"`
+	CertificateSignatureStatus        certinventory.Status  `json:"certificateSignatureStatus,omitempty"`
+	CertificateSignatureNISTStandards []standards.Reference `json:"certificateSignatureNistStandards,omitempty"`
+	CertificateIssuer                 string                `json:"certificateIssuer,omitempty"`
+	CertificateSubject                string                `json:"certificateSubject,omitempty"`
+	CertificateNotBefore              *time.Time            `json:"certificateNotBefore,omitempty"`
+	CertificateExpiresAt              *time.Time            `json:"certificateExpiresAt,omitempty"`
+	CertTrusted                       *bool                 `json:"certTrusted,omitempty"`
+	HybridKEXSupported                *bool                 `json:"hybridKexSupported,omitempty"`
+	HybridKEXNISTStandards            []standards.Reference `json:"hybridKexNistStandards,omitempty"`
+	ClassicalKEXFallback              *bool                 `json:"classicalKexFallback,omitempty"`
+	TLS12Fallback                     *bool                 `json:"tls12Fallback,omitempty"`
+	HybridKEXRequired                 *bool                 `json:"hybridKexRequired,omitempty"`
+	OpenPorts                         []int                 `json:"openPorts,omitempty"`
+	HasPort443                        bool                  `json:"hasPort443,omitempty"`
+	Severity                          string                `json:"severity"`
+	ErrorCategory                     string                `json:"errorCategory,omitempty"`
+	Reasons                           []string              `json:"reasons"`
+	// Evidence holds the normalized raw observations behind this legacy finding.
+	// The existing fields remain for report compatibility while consumers migrate
+	// to the versioned evidence contract.
+	Evidence []evidence.Observation `json:"evidence,omitempty"`
 }
 
 // setCertificateInventory centralizes the report schema mapping so TLS probes
@@ -63,10 +73,12 @@ func (f *finding) setCertificateInventory(metadata certinventory.Metadata) {
 	f.CertificatePublicKeyOID = metadata.PublicKey.OID
 	f.CertificatePublicKeyFamily = metadata.PublicKey.Family
 	f.CertificatePublicKeyStatus = metadata.PublicKey.Status
+	f.CertificatePublicKeyNISTStandards = metadata.PublicKey.NISTStandards
 	f.CertificateSignatureAlgorithm = metadata.Signature.Name
 	f.CertificateSignatureOID = metadata.Signature.OID
 	f.CertificateSignatureFamily = metadata.Signature.Family
 	f.CertificateSignatureStatus = metadata.Signature.Status
+	f.CertificateSignatureNISTStandards = metadata.Signature.NISTStandards
 	f.CertificateIssuer = metadata.Issuer
 	f.CertificateSubject = metadata.Subject
 	if !metadata.NotBefore.IsZero() {
@@ -87,7 +99,10 @@ type podPortSummary struct {
 }
 
 type report struct {
-	GeneratedAt time.Time `json:"generatedAt"`
+	SchemaVersion      string    `json:"schemaVersion"`
+	EvidenceVersion    string    `json:"evidenceVersion"`
+	GeneratedAt        time.Time `json:"generatedAt"`
+	NISTCatalogVersion string    `json:"nistCatalogVersion"`
 	// Score is the Hybrid KEX readiness score for assessed, live TLS paths.
 	// It is nil when no such path was assessed; zero would incorrectly imply
 	// that a cluster with no TLS targets is known to be unready.
@@ -98,6 +113,13 @@ type report struct {
 	Pod443Targets []podPortSummary `json:"pod443Targets,omitempty"`
 	Findings      []finding        `json:"findings"`
 	Scan          scanStats        `json:"scan"`
+}
+
+func newReport() report {
+	return report{
+		SchemaVersion:   reportcontract.SchemaVersion,
+		EvidenceVersion: evidence.ContractVersion,
+	}
 }
 
 // readiness makes the scope and completeness of Score explicit. Inventory
