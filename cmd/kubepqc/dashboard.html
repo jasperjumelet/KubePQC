@@ -290,6 +290,7 @@
 
       <div class="foot">
         <b>Certificates</b> are credentials used by Edge and Pod-to-Pod TLS.
+        ML-DSA detection and signature verification do not establish full X.509 chain trust; Go's X.509 validator does not yet support ML-DSA certificate chains.
         <b>Discovery & Open Ports</b> is an inventory of reachable workload ports, not a full network scan.
       </div>
     </section>
@@ -319,6 +320,25 @@
     function certificateEvidence(f) {
       if (!f.certificatePublicKeyAlgorithm && !f.certificateSignatureAlgorithm) return '';
       const parts = [];
+      const mldsa = f.certificatePublicKeyFamily === 'ml-dsa' || f.certificateSignatureFamily === 'ml-dsa';
+      if (mldsa) {
+        const variant = f.certificateSignatureFamily === 'ml-dsa'
+          ? f.certificateSignatureAlgorithm
+          : f.certificatePublicKeyAlgorithm;
+        parts.push(`PQC authentication algorithm detected: ${variant}`);
+        const verification = f.certificateSignatureVerification || {};
+        if (verification.status === 'verified') {
+          parts.push('ML-DSA signature: verified');
+        } else if (verification.status === 'invalid') {
+          parts.push('ML-DSA signature: invalid');
+        } else if (verification.status === 'unsupported') {
+          parts.push('ML-DSA signature: could not be checked');
+        } else {
+          parts.push('ML-DSA signature: not checked');
+        }
+        parts.push('Full X.509 chain trust: not assessed (Go X.509 ML-DSA support unavailable)');
+        return parts.join('; ');
+      }
       if (f.certificatePublicKeyAlgorithm) {
         parts.push(`Public key: ${f.certificatePublicKeyAlgorithm}${f.certificatePublicKeyStatus ? ` (${f.certificatePublicKeyStatus})` : ''}`);
       }
@@ -335,6 +355,13 @@
     }
 
     function assessment(f) {
+      const mldsa = f.certificatePublicKeyFamily === 'ml-dsa' || f.certificateSignatureFamily === 'ml-dsa';
+      if (mldsa) {
+        const verification = (f.certificateSignatureVerification || {}).status;
+        if (verification === 'verified') return { label: 'ML-DSA verified', tone: 'b-good', action: 'ML-DSA is configured and its certificate signature verified. Full X.509 chain trust is not yet assessed by Go.' };
+        if (verification === 'invalid') return { label: 'ML-DSA invalid', tone: 'b-bad', action: 'ML-DSA was detected, but its certificate signature did not verify.' };
+        return { label: 'ML-DSA detected', tone: 'b-info', action: 'ML-DSA is configured. Full X.509 chain trust is not yet assessed by Go.' };
+      }
       if (f.classification !== 'Unknown') return { label: f.classification || 'Not classified', tone: badge(f.classification) };
       if (!isEligibleTLSPath(f)) return { label: 'Inventory only', tone: 'b-info', action: 'This record is not a live TLS assessment.' };
       const actions = {

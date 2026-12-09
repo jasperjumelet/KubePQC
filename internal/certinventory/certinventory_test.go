@@ -12,6 +12,10 @@ import (
 	"math/big"
 	"testing"
 	"time"
+
+	"github.com/cloudflare/circl/sign/mldsa/mldsa44"
+	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
 )
 
 func TestInspectClassifiesRSAAndECDSAIndependently(t *testing.T) {
@@ -98,6 +102,130 @@ func TestKnownPostQuantumOIDsAreUnsupportedNotClassical(t *testing.T) {
 	}
 }
 
+func TestMLDSAParameterSetsAreRecognized(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		oid  asn1.ObjectIdentifier
+	}{
+		{"ML-DSA-44", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 17}},
+		{"ML-DSA-65", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}},
+		{"ML-DSA-87", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 19}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := knownOID(test.oid)
+			if got.Name != test.name || got.Family != "ml-dsa" || got.Status != Unsupported || got.Recognition != Recognized || got.X509ValidationSupport != X509ValidationUnsupported || len(got.NISTStandards) != 1 || got.NISTStandards[0].ID != "FIPS-204" {
+				t.Fatalf("algorithm = %#v", got)
+			}
+		})
+	}
+}
+
+func TestVerifyMLDSATestVectors(t *testing.T) {
+	message := []byte("KubePQC ML-DSA FIPS 204 verification test vector")
+	for _, test := range []struct {
+		name string
+		oid  asn1.ObjectIdentifier
+		sign func() ([]byte, []byte)
+	}{
+		{
+			name: "ML-DSA-44", oid: asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 17},
+			sign: func() ([]byte, []byte) {
+				var seed [mldsa44.SeedSize]byte
+				for i := range seed {
+					seed[i] = byte(i)
+				}
+				pk, sk := mldsa44.NewKeyFromSeed(&seed)
+				sig := make([]byte, mldsa44.SignatureSize)
+				if err := mldsa44.SignTo(sk, message, nil, false, sig); err != nil {
+					t.Fatal(err)
+				}
+				return pk.Bytes(), sig
+			},
+		},
+		{
+			name: "ML-DSA-65", oid: asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18},
+			sign: func() ([]byte, []byte) {
+				var seed [mldsa65.SeedSize]byte
+				for i := range seed {
+					seed[i] = byte(i + 1)
+				}
+				pk, sk := mldsa65.NewKeyFromSeed(&seed)
+				sig := make([]byte, mldsa65.SignatureSize)
+				if err := mldsa65.SignTo(sk, message, nil, false, sig); err != nil {
+					t.Fatal(err)
+				}
+				return pk.Bytes(), sig
+			},
+		},
+		{
+			name: "ML-DSA-87", oid: asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 19},
+			sign: func() ([]byte, []byte) {
+				var seed [mldsa87.SeedSize]byte
+				for i := range seed {
+					seed[i] = byte(i + 2)
+				}
+				pk, sk := mldsa87.NewKeyFromSeed(&seed)
+				sig := make([]byte, mldsa87.SignatureSize)
+				if err := mldsa87.SignTo(sk, message, nil, false, sig); err != nil {
+					t.Fatal(err)
+				}
+				return pk.Bytes(), sig
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			publicKey, signature := test.sign()
+			if got := VerifyMLDSA(test.oid, publicKey, message, signature); got.Status != VerificationVerified {
+				t.Fatalf("valid vector = %#v", got)
+			}
+			signature[0] ^= 1
+			if got := VerifyMLDSA(test.oid, publicKey, message, signature); got.Status != VerificationInvalid {
+				t.Fatalf("modified signature = %#v", got)
+			}
+		})
+	}
+	if got := VerifyMLDSA(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 55555, 1}, nil, nil, nil); got.Status != VerificationUnsupported {
+		t.Fatalf("unsupported algorithm = %#v", got)
+	}
+}
+
+func TestInspectChainDERVerifiesMLDSACertificateChain(t *testing.T) {
+	oid := asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 17}
+	var seed [mldsa44.SeedSize]byte
+	for i := range seed {
+		seed[i] = byte(i + 3)
+	}
+	pk, sk := mldsa44.NewKeyFromSeed(&seed)
+	tbs, err := asn1.Marshal(tbsCertificateWire{
+		SerialNumber:     asn1.RawValue{FullBytes: []byte{2, 1, 1}},
+		Signature:        algorithmIdentifier{Algorithm: oid},
+		Issuer:           asn1.RawValue{FullBytes: []byte{0x30, 0}},
+		Validity:         asn1.RawValue{FullBytes: []byte{0x30, 0}},
+		Subject:          asn1.RawValue{FullBytes: []byte{0x30, 0}},
+		SubjectPublicKey: subjectPublicKeyInfo{Algorithm: algorithmIdentifier{Algorithm: oid}, SubjectPublicKey: asn1.BitString{Bytes: pk.Bytes(), BitLength: len(pk.Bytes()) * 8}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature := make([]byte, mldsa44.SignatureSize)
+	if err := mldsa44.SignTo(sk, tbs, nil, false, signature); err != nil {
+		t.Fatal(err)
+	}
+	der, err := asn1.Marshal(certificateWire{TBSCertificate: asn1.RawValue{FullBytes: tbs}, SignatureAlgorithm: algorithmIdentifier{Algorithm: oid}, SignatureValue: asn1.BitString{Bytes: signature, BitLength: len(signature) * 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Repeating the self-signed issuer gives the leaf an explicit next chain
+	// element and exercises issuer selection without relying on Go X.509.
+	metadata, err := InspectChainDER([][]byte{der, der})
+	if err == nil {
+		t.Fatal("expected Go X.509 incompatibility")
+	}
+	if metadata.PublicKey.Name != "ML-DSA-44" || metadata.Signature.Name != "ML-DSA-44" || metadata.SignatureVerification.Status != VerificationVerified || len(metadata.Chain) != 2 || metadata.Chain[0].SignatureVerification.Status != VerificationVerified || metadata.Chain[1].SignatureVerification.Status != VerificationVerified {
+		t.Fatalf("metadata = %#v", metadata)
+	}
+}
+
 func TestKnownPostQuantumOIDBecomesSupportedWhenParserRecognizesIt(t *testing.T) {
 	// The current standard library has no ML-DSA X.509 enum. Supplying a
 	// non-unknown enum models the future parser contract and protects the
@@ -105,7 +233,7 @@ func TestKnownPostQuantumOIDBecomesSupportedWhenParserRecognizesIt(t *testing.T)
 	// unsupported.
 	oid := asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 17}
 	algorithm := classifySignature(x509.SHA256WithRSA, oid)
-	if algorithm.Name != "ML-DSA-44" || algorithm.Status != PostQuantum || algorithm.Family != "ml-dsa" {
+	if algorithm.Name != "ML-DSA-44" || algorithm.Status != PostQuantum || algorithm.Recognition != Recognized || algorithm.X509ValidationSupport != X509ValidationSupported || algorithm.Family != "ml-dsa" {
 		t.Fatalf("algorithm = %#v", algorithm)
 	}
 }
@@ -113,7 +241,7 @@ func TestKnownPostQuantumOIDBecomesSupportedWhenParserRecognizesIt(t *testing.T)
 func TestUnknownOIDIsNotMisclassified(t *testing.T) {
 	oid := asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 55555, 1}
 	algorithm := classifyPublicKey(x509.UnknownPublicKeyAlgorithm, oid)
-	if algorithm.Status != Unknown || algorithm.Family != "unknown" || algorithm.OID != oid.String() {
+	if algorithm.Status != Unknown || algorithm.Recognition != RecognitionUnknown || algorithm.X509ValidationSupport != X509ValidationUnknown || algorithm.Family != "unknown" || algorithm.OID != oid.String() {
 		t.Fatalf("algorithm = %#v", algorithm)
 	}
 }

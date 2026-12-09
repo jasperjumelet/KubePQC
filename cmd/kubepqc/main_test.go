@@ -41,6 +41,18 @@ func TestFirstCertificateParsesPEM(t *testing.T) {
 	}
 }
 
+func TestDashboardExplainsMLDSAEvidenceBoundary(t *testing.T) {
+	for _, text := range []string{
+		"ML-DSA verified",
+		"PQC authentication algorithm detected",
+		"Full X.509 chain trust: not assessed",
+	} {
+		if !strings.Contains(dashboardHTML, text) {
+			t.Fatalf("dashboard is missing ML-DSA evidence text %q", text)
+		}
+	}
+}
+
 func TestInspectSecretRecordsIndependentCertificateInventory(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -64,6 +76,9 @@ func TestInspectSecretRecordsIndependentCertificateInventory(t *testing.T) {
 	}
 	if finding.CertificatePublicKeyOID != "1.2.840.113549.1.1.1" || finding.CertificateSignatureOID != "1.2.840.113549.1.1.11" {
 		t.Fatalf("unexpected OIDs: %#v", finding)
+	}
+	if finding.CertificatePublicKeyRecognition != "recognized" || finding.CertificateSignatureRecognition != "recognized" || finding.CertificatePublicKeyX509Support != "supported" || finding.CertificateSignatureX509Support != "supported" {
+		t.Fatalf("unexpected certificate recognition or X.509 support: %#v", finding)
 	}
 	if finding.CertificatePublicKeyNISTStandards != nil || finding.CertificateSignatureNISTStandards != nil {
 		t.Fatalf("classical certificate has NIST PQC mappings: %#v", finding)
