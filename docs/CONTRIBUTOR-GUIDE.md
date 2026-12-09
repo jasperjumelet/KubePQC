@@ -77,9 +77,15 @@ cmd/kubepqc
   -> internal/scan        orchestration, limits, cancellation
   -> internal/discovery   Kubernetes resource adapters
   -> internal/tlsprobe    TLS capability evidence
+  -> internal/evidence    normalized, versioned non-secret observations
+  -> internal/assessment  pure policy-independent interpretation
   -> internal/report      finding model, scoring, API rendering
   -> internal/policy      audit-policy evaluation and status updates
 ```
+
+`internal/evidence`, `internal/assessment`, and `internal/report` are the
+first established boundaries. Keep new work moving dependencies in this
+direction; do not add a new discovery domain directly to `cmd/kubepqc`.
 
 Once discovery is independently testable and probe work is bounded and
 cancellable, an informer-driven reconciliation loop and a durable report CRD

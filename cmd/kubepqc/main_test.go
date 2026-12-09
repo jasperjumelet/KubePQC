@@ -65,6 +65,9 @@ func TestInspectSecretRecordsIndependentCertificateInventory(t *testing.T) {
 	if finding.CertificatePublicKeyOID != "1.2.840.113549.1.1.1" || finding.CertificateSignatureOID != "1.2.840.113549.1.1.11" {
 		t.Fatalf("unexpected OIDs: %#v", finding)
 	}
+	if finding.CertificatePublicKeyNISTStandards != nil || finding.CertificateSignatureNISTStandards != nil {
+		t.Fatalf("classical certificate has NIST PQC mappings: %#v", finding)
+	}
 	if finding.CertificateIssuer == "" || finding.CertificateSubject != "CN=workload.default.svc" || finding.CertificateNotBefore == nil || finding.CertificateExpiresAt == nil {
 		t.Fatalf("missing identity or validity inventory: %#v", finding)
 	}
@@ -109,8 +112,28 @@ func TestBuildReport(t *testing.T) {
 		{Source: "service/default/api", Classification: quantumVulnerable, HybridKEXSupported: &falsehood, ClassicalKEXFallback: &truth, TLS12Fallback: &truth},
 		{Source: "tls-secret", Classification: quantumVulnerable},
 	})
-	if r.Score == nil || *r.Score != 37 || r.Readiness.EligiblePaths != 2 || r.Readiness.AssessedPaths != 2 || r.Readiness.CoveragePercent != 100 || r.Summary.HybridReady != 1 || r.Summary.QuantumVulnerable != 2 {
+	if r.SchemaVersion != "v1alpha1" || r.EvidenceVersion != "v1alpha1" || r.NISTCatalogVersion == "" || r.Score == nil || *r.Score != 37 || r.Readiness.EligiblePaths != 2 || r.Readiness.AssessedPaths != 2 || r.Readiness.CoveragePercent != 100 || r.Summary.HybridReady != 1 || r.Summary.QuantumVulnerable != 2 {
 		t.Fatalf("unexpected report: %#v", r)
+	}
+	for _, finding := range r.Findings {
+		if finding.Classification == hybridReady {
+			if got := finding.HybridKEXNISTStandards; len(got) != 1 || got[0].ID != "FIPS-203" {
+				t.Fatalf("hybrid standards = %#v", got)
+			}
+		}
+	}
+}
+
+func TestBuildReportAddsNormalizedEvidence(t *testing.T) {
+	hybrid, fallback, tls12 := true, false, false
+	r := buildReport([]finding{{
+		Target: "api.default.svc.cluster.local:443", Source: "service/default/api",
+		Classification: hybridRequired, HybridKEXSupported: &hybrid,
+		ClassicalKEXFallback: &fallback, TLS12Fallback: &tls12,
+	}})
+	got := r.Findings[0].Evidence
+	if len(got) != 2 || got[0].Asset.Kind != "service" || got[0].Asset.Namespace != "default" || got[0].Asset.Name != "api" || got[0].State != "negotiated" || got[0].Confidence != "high" || got[0].ObservedAt.IsZero() || got[1].State != "advertised" || got[1].Description != "Forced X25519MLKEM768 handshake accepted" {
+		t.Fatalf("unexpected normalized evidence: %#v", got)
 	}
 }
 

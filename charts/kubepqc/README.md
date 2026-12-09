@@ -59,7 +59,7 @@ helm template kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc \
 | `image.tag` | chart app version | Image tag to deploy. |
 | `scanner.scanInterval` | `5m` | Interval between active scans. |
 | `scanner.timeout` | `8s` | Timeout for each TLS handshake. |
-| `scanner.includePodEndpoints` | `true` | Scan ready EndpointSlice addresses in addition to Services. |
+| `scanner.includePodEndpoints` | `false` | Opt in to inventory-only TCP checks of ready EndpointSlice addresses; this can create substantial traffic in large clusters. |
 | `scanner.trustedCABundle` | empty | Additional PEM CA roots for private PKI. |
 | `rbac.clusterWide` | `true` | Create cluster-wide read-only inventory RBAC. |
 | `service.type` | `ClusterIP` | Kubernetes service type for the dashboard. |

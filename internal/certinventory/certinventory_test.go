@@ -90,6 +90,9 @@ func TestKnownPostQuantumOIDsAreUnsupportedNotClassical(t *testing.T) {
 				if algorithm.Status != Unsupported || algorithm.Family != test.want || algorithm.OID != test.oid.String() {
 					t.Fatalf("algorithm = %#v", algorithm)
 				}
+				if len(algorithm.NISTStandards) != 1 {
+					t.Fatalf("standard mapping = %#v", algorithm.NISTStandards)
+				}
 			}
 		})
 	}

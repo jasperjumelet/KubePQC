@@ -16,7 +16,9 @@ scanner:
   timeout: 8s
   maxConcurrency: 8
   retryAttempts: 1
-  includePodEndpoints: true
+  # EndpointSlice TCP checks are inventory-only and can create substantial
+  # traffic in large clusters. Enable only when that inventory is required.
+  includePodEndpoints: false
   trustedCABundle: ""
 service:
   type: ClusterIP

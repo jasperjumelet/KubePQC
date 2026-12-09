@@ -1,6 +1,10 @@
 # Cryptographic evidence model
 
 KubePQC separates endpoint capability evidence from certificate trust evidence.
+Reports carry `schemaVersion` and `evidenceVersion`. The normalized evidence
+record identifies the asset, discovery source, observation time, confidence,
+and state (`configured`, `advertised`, `negotiated`, `inventory-only`, or
+`unknown`). Assessment conclusions remain separate from those raw observations.
 
 ## Hybrid KEX readiness score
 
@@ -87,16 +91,28 @@ certificate with an `unsupported` ML-DSA or SLH-DSA OID still needs a
 supported TLS/X.509 implementation, chain validation, and an issuing chain
 that can be assessed before it can support an authentication claim.
 
+Recognized ML-DSA and SLH-DSA algorithms additionally carry direct NIST
+algorithm-standard references in their inventory metadata: FIPS 204 and FIPS
+205 respectively. The top-level report records the NIST catalog version used
+for those mappings. A standard reference means only that the algorithm is
+standardized; it does not validate the implementation or its cryptographic
+module. See [NIST alignment](nist-alignment.md) for the full claim boundary.
+
 ## Edge / Ingress
 
 An Ingress finding represents the TLS termination point reachable through its configured hostname. It does not prove that the connection from that edge to the backend Service is encrypted.
 
-For each TLS endpoint KubePQC performs three handshakes:
+For each TLS endpoint KubePQC performs up to four handshakes:
 
 1. A normal inspection handshake to collect TLS version, cipher suite, and certificate chain.
 2. A forced `X25519MLKEM768` TLS 1.3 handshake to determine hybrid capability.
 3. A TLS 1.3 handshake restricted to classical `X25519` and `P-256` to determine whether classical fallback remains allowed.
 4. A TLS 1.2-only handshake to determine whether the pre-hybrid protocol remains enabled.
+
+The normal inspection handshake is `negotiated` evidence for that probe. A
+successful forced-hybrid handshake is separately recorded as `advertised`
+capability evidence; it does not establish that ordinary traffic negotiated
+hybrid KEX.
 
 | Result | Meaning |
 | --- | --- |

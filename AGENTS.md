@@ -2,7 +2,52 @@
 
 ## Purpose
 
-KubePQC is an in-cluster TLS and post-quantum readiness scanner. Prefer small, auditable Go changes that preserve the product's privacy promise: scanning happens locally and private keys, raw traffic, and certificate private material must never be exported or logged.
+KubePQC is a NIST-aligned Enterprise Post-Quantum Cryptography Discovery,
+Assessment and Readiness Platform, beginning with an in-cluster TLS and
+certificate scanner. Prefer small, auditable Go changes that preserve the
+product's privacy promise: scanning happens locally and private keys, raw
+traffic, certificate private material, Secret values, bearer tokens,
+kubeconfigs, and source code must never be exported or logged.
+
+## NIST alignment and assessment claims
+
+- Treat NIST alignment as an architectural requirement for discovery,
+  normalization, assessment, risk scoring, and reporting. Consult
+  `docs/nist-alignment.md` before adding or changing cryptographic evidence,
+  a standards mapping, a score, or report schema.
+- Use `internal/standards` as the sole code-owned vocabulary for NIST
+  identifiers. Catalog changes require a reviewed authoritative source,
+  effective date, compatibility note, catalog-version update, and unit tests.
+- Preserve separate fields and wording for algorithm standardization,
+  implementation support, cryptographic validation, and assessment. A mapping
+  to FIPS 203, FIPS 204, or FIPS 205 never implies correct implementation,
+  approved use, or FIPS 140-3 module validation.
+- Only report FIPS 140-3 validation when authoritative validation evidence
+  identifies the module, version, operating environment, provider, source, and
+  validation identifier. Missing evidence is `unknown`, never `validated`.
+- Preserve configured, advertised, negotiated, inventory-only, and unknown
+  evidence states. A forced hybrid handshake demonstrates only the tested
+  capability; it does not prove ordinary traffic negotiated hybrid KEX.
+- Keep certificate public-key, certificate-signature, transport KEX, trust,
+  and module-validation evidence independent. Recognizing a PQC OID does not
+  prove trusted PQC authentication.
+- Risk and migration recommendations must be explainable and versioned. Do not
+  infer asset ownership or business criticality from a hostname, namespace,
+  port, or package name; preserve unknown inputs and evidence coverage.
+
+## Platform evolution
+
+- Build each discovery domain as an independently testable module behind the
+  shared asset/evidence contract; do not expand the CLI into a monolith.
+- Every new adapter needs explicit scope, least-privilege access, evidence and
+  confidence semantics, retention/redaction rules, unit tests, and documented
+  non-claims before it is enabled by default.
+- Keep centralized storage, external integrations, host collectors, and cloud
+  adapters opt-in. They must not require public egress or broaden data access
+  beyond the module's documented scope.
+- Maintain backward-compatible report evolution. Version new inventory,
+  assessment, and CBOM/export schemas, and retain catalog/policy versions so
+  historical conclusions are reproducible.
 
 ## Kubernetes safety: Minikube only
 

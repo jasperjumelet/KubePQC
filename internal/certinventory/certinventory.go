@@ -7,6 +7,8 @@ import (
 	"encoding/asn1"
 	"fmt"
 	"time"
+
+	"github.com/jasperjumelet/kubepqc/internal/standards"
 )
 
 // Status describes how confidently KubePQC recognizes an algorithm.
@@ -28,10 +30,11 @@ const (
 // even for unsupported algorithms so that a later parser can be matched to
 // previously recorded evidence without retaining certificate contents.
 type Algorithm struct {
-	Name   string `json:"name"`
-	Family string `json:"family"`
-	OID    string `json:"oid,omitempty"`
-	Status Status `json:"status"`
+	Name          string                `json:"name"`
+	Family        string                `json:"family"`
+	OID           string                `json:"oid,omitempty"`
+	Status        Status                `json:"status"`
+	NISTStandards []standards.Reference `json:"nistStandards,omitempty"`
 }
 
 // Metadata contains the non-secret, leaf-certificate inventory recorded with
@@ -189,7 +192,7 @@ func knownOID(oid asn1.ObjectIdentifier) Algorithm {
 	}
 	for _, known := range pqcAlgorithms {
 		if oid.Equal(known.oid) {
-			return Algorithm{Name: known.name, Family: known.family, Status: Unsupported, OID: oid.String()}
+			return Algorithm{Name: known.name, Family: known.family, Status: Unsupported, OID: oid.String(), NISTStandards: standards.ForAlgorithm(known.family)}
 		}
 	}
 	return Algorithm{}

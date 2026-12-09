@@ -7,7 +7,11 @@
 
 <!-- release-version: 0.1.1 -->
 
-KubePQC is a Kubernetes-native TLS and post-quantum readiness inventory. It actively probes discoverable endpoints from inside the cluster and shows the observed cryptographic posture in a local dashboard. It never exports private keys, raw traffic, or Secret values.
+KubePQC is a Kubernetes-native TLS and post-quantum readiness inventory,
+evolving toward a NIST-aligned Enterprise Post-Quantum Cryptography Discovery,
+Assessment and Readiness Platform. Today it actively probes discoverable
+endpoints from inside the cluster and shows observed cryptographic posture in a
+local dashboard. It never exports private keys, raw traffic, or Secret values.
 
 KubePQC is open source under the [Apache-2.0 License](LICENSE). Community
 standards and reporting paths are in [CONTRIBUTING.md](CONTRIBUTING.md),
@@ -15,9 +19,13 @@ standards and reporting paths are in [CONTRIBUTING.md](CONTRIBUTING.md),
 
 > KubePQC is an evidence tool, not a guarantee that a workload is secure or quantum-safe. `Hybrid-Ready` confirms hybrid key-exchange capability; it does not imply post-quantum certificate authentication.
 
+> A NIST algorithm mapping identifies a standardized algorithm only. It is not
+> cryptographic implementation validation or a FIPS 140-3 module-validation
+> claim. See [NIST alignment and assessment boundaries](docs/nist-alignment.md).
+
 ## Features
 
-- Discovers TLS Secrets, Ingresses, ClusterIP Services, and ready EndpointSlice addresses.
+- Discovers TLS Secrets, Ingresses, and ClusterIP Services. Optional EndpointSlice TCP checks are inventory-only and disabled by default because they can create substantial traffic in large clusters.
 - Makes real TLS handshakes and reports TLS version, cipher suite, certificate information, expiry, and hybrid KEX support.
 - Inventories certificate public-key and signature algorithms independently, including signature OIDs, issuer, subject, and validity for TLS Secrets and live TLS endpoints.
 - Tests `X25519MLKEM768` support with Go's TLS implementation.
@@ -65,7 +73,7 @@ The default values are in [charts/kubepqc/values.yaml](charts/kubepqc/values.yam
 | `scanner.timeout` | `8s` | Per TLS handshake timeout. |
 | `scanner.maxConcurrency` | `8` | Maximum active network probes; discovered work is queued rather than fanned out unboundedly. |
 | `scanner.retryAttempts` | `1` | Extra attempts for timeout and temporary network failures only. |
-| `scanner.includePodEndpoints` | `true` | Probe ready EndpointSlice addresses in addition to Services. |
+| `scanner.includePodEndpoints` | `false` | Opt in to inventory-only TCP checks of ready EndpointSlice addresses; this can create substantial traffic in large clusters. |
 | `scanner.trustedCABundle` | empty | Additional PEM CA roots for internal TLS. |
 | `rbac.clusterWide` | `true` | Enables cluster-wide read-only inventory. |
 | `image.repository` / `image.tag` | GHCR / chart version | Container to deploy. |
@@ -154,6 +162,13 @@ ML-DSA and SLH-DSA OIDs that the current Go X.509 parser cannot validate
 Unrecognized OIDs remain `unknown`; they are never reported as either
 classical or post-quantum. See [the certificate signature inventory](docs/evidence-model.md#certificate-signature-inventory)
 for field and evidence semantics.
+
+The report exposes `schemaVersion`, `evidenceVersion`, and `nistCatalogVersion`;
+observed hybrid ML-KEM capability
+and recognized ML-DSA and SLH-DSA certificate algorithms include direct FIPS
+203, FIPS 204, and FIPS 205 mappings in their inventory metadata. The current
+scope is Kubernetes TLS/PKI discovery, not a complete enterprise cryptographic
+inventory. The staged platform plan is in [ROADMAP.md](ROADMAP.md).
 
 See [docs/evidence-model.md](docs/evidence-model.md) for the exact edge,
 certificate-trust, cert-manager, and Linkerd-enrollment evidence semantics.
