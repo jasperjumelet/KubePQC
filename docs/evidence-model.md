@@ -69,8 +69,10 @@ Each finding includes these independent JSON fields:
 
 | Field group | Meaning |
 | --- | --- |
-| `certificatePublicKey*` | Subject public-key algorithm, family, OID, and recognition status. |
-| `certificateSignature*` | Certificate signature algorithm, family, OID, and recognition status. |
+| `certificatePublicKey*` | Subject public-key algorithm, family, OID, legacy status, explicit recognition, and Go X.509 validation support. |
+| `certificateSignature*` | Certificate signature algorithm, family, OID, legacy status, explicit recognition, and Go X.509 validation support. |
+| `certificateSignatureVerification` | ML-DSA signature-check result, distinct from algorithm recognition and certificate trust. |
+| `certificateChain` | Non-secret algorithm and ML-DSA verification inventory for each available certificate, leaf to root. |
 | `certificateIssuer`, `certificateSubject` | X.509 distinguished names. |
 | `certificateNotBefore`, `certificateExpiresAt` | Certificate validity bounds in UTC. |
 
@@ -86,6 +88,13 @@ does not yet fully implement. The initial table includes ML-DSA-44/65/87 and
 all FIPS 205 SLH-DSA SHA2 and SHAKE parameter sets. `unknown` is an
 unrecognized OID and is never treated as either classical or post-quantum.
 
+To avoid overloading that legacy status, every public-key and signature
+algorithm also includes `recognition` (`recognized` or `unknown`) and
+`x509ValidationSupport` (`supported`, `unsupported`, or `unknown`). For
+example, an ML-DSA-65 OID is `recognized` even when its Go X.509 validation
+support is `unsupported`; these values make implementation detection and
+parser capability independently visible to API consumers.
+
 This is an inventory, not proof of PQC authentication. In particular, a leaf
 certificate with an `unsupported` ML-DSA or SLH-DSA OID still needs a
 supported TLS/X.509 implementation, chain validation, and an issuing chain
@@ -97,6 +106,26 @@ algorithm-standard references in their inventory metadata: FIPS 204 and FIPS
 for those mappings. A standard reference means only that the algorithm is
 standardized; it does not validate the implementation or its cryptographic
 module. See [NIST alignment](nist-alignment.md) for the full claim boundary.
+
+### ML-DSA verification and X.509 compatibility
+
+KubePQC verifies pure ML-DSA-44, ML-DSA-65, and ML-DSA-87 certificate
+signatures with the matching issuer public key, using the FIPS 204 parameter
+set named by the certificate signature OID. `verified` means that signature
+math succeeded for the supplied certificate bytes; it does not establish
+chain trust, certificate validity, name constraints, or FIPS 140-3 module
+validation. `invalid` means the bytes failed that check. `unsupported` means
+the algorithm was recognized but its issuer key, chain material, or encoding
+did not permit the ML-DSA check. Classical signatures remain verified only by
+the Go X.509 path validator.
+
+Go's standard `crypto/x509` parser currently does not parse ML-DSA public
+keys or certificate signatures. It therefore cannot build or trust-validate
+an ML-DSA certificate chain, and stock Go TLS cannot negotiate such a chain.
+KubePQC decodes only the necessary ASN.1 algorithm identifiers, public keys,
+signed TBSCertificate bytes, and signature bytes in memory; none are retained
+in findings, reports, or logs. This limited verifier is an inventory aid, not
+a replacement X.509 implementation.
 
 ## Edge / Ingress
 

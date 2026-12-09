@@ -526,14 +526,15 @@ func scanOpenTCPPorts(ctx context.Context, host string, ports []discoveryv1.Endp
 
 func inspectSecret(secret corev1.Secret) finding {
 	f := finding{Target: "secret/" + secret.Namespace + "/" + secret.Name, Source: "tls-secret", Classification: unknown, Severity: "info"}
-	raw, err := firstCertificateDER(secret.Data[corev1.TLSCertKey])
+	rawCertificates, err := certificateDERs(secret.Data[corev1.TLSCertKey])
 	if err != nil {
 		f.Severity = "high"
 		f.Reasons = []string{"TLS Secret certificate cannot be parsed: " + err.Error()}
 		return f
 	}
-	metadata, metadataErr := certinventory.InspectDER(raw)
+	metadata, metadataErr := certinventory.InspectChainDER(rawCertificates)
 	f.setCertificateInventory(metadata)
+	raw := rawCertificates[0]
 	cert, err := x509.ParseCertificate(raw)
 	if err != nil {
 		f.Severity = "high"
@@ -634,7 +635,11 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 	}
 
 	cert := state.PeerCertificates[0]
-	inventory := certinventory.Inspect(cert)
+	rawCertificates := make([][]byte, len(state.PeerCertificates))
+	for i, peer := range state.PeerCertificates {
+		rawCertificates[i] = peer.Raw
+	}
+	inventory, _ := certinventory.InspectChainDER(rawCertificates)
 	bits := inventory.PublicKeyBits
 	hybrid := probeHybrid(ctx, address, serverName, timeout)
 	classicalFallback := probeClassicalFallback(ctx, address, serverName, timeout)
@@ -751,6 +756,15 @@ func firstCertificate(raw []byte) (*x509.Certificate, error) {
 }
 
 func firstCertificateDER(raw []byte) ([]byte, error) {
+	certificates, err := certificateDERs(raw)
+	if err != nil {
+		return nil, err
+	}
+	return certificates[0], nil
+}
+
+func certificateDERs(raw []byte) ([][]byte, error) {
+	var certificates [][]byte
 	for {
 		block, rest := pem.Decode(raw)
 		if block == nil {
@@ -760,7 +774,10 @@ func firstCertificateDER(raw []byte) ([]byte, error) {
 		if block.Type != "CERTIFICATE" {
 			continue
 		}
-		return block.Bytes, nil
+		certificates = append(certificates, block.Bytes)
+	}
+	if len(certificates) > 0 {
+		return certificates, nil
 	}
 	if len(raw) == 0 {
 		return nil, fmt.Errorf("no certificates")
@@ -772,7 +789,7 @@ func firstCertificateDER(raw []byte) ([]byte, error) {
 	if certificate.Class != asn1.ClassUniversal || certificate.Tag != asn1.TagSequence || !certificate.IsCompound {
 		return nil, fmt.Errorf("first certificate is not an ASN.1 sequence")
 	}
-	return certificate.FullBytes, nil
+	return [][]byte{certificate.FullBytes}, nil
 }
 
 func evaluateLive(cert *x509.Certificate, bits int, version uint16, hybrid, classicalFallback, tls12Fallback bool, chainErr error, insecure bool) (classification, string, []string) {

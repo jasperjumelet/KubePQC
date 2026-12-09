@@ -3,6 +3,7 @@ module github.com/jasperjumelet/kubepqc
 go 1.24.0
 
 require (
+	github.com/cloudflare/circl v1.6.1
 	k8s.io/api v0.32.2
 	k8s.io/apimachinery v0.32.2
 	k8s.io/client-go v0.32.2

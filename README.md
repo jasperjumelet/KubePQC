@@ -158,7 +158,10 @@ Certificate findings include independent `certificatePublicKey*` and
 `certificateSignature*` fields in JSON. KubePQC recognizes classical RSA and
 ECDSA and reserves explicit `unsupported` inventory status for standardized
 ML-DSA and SLH-DSA OIDs that the current Go X.509 parser cannot validate
-(or `post-quantum` when a supported parser recognizes them).
+(or `post-quantum` when a supported parser recognizes them). For recognized
+ML-DSA-44/65/87 certificate signatures, KubePQC separately records a
+cryptographic signature-check result for every available chain certificate;
+this does not make the chain trusted or overcome Go's X.509/TLS limitation.
 Unrecognized OIDs remain `unknown`; they are never reported as either
 classical or post-quantum. See [the certificate signature inventory](docs/evidence-model.md#certificate-signature-inventory)
 for field and evidence semantics.
