@@ -534,6 +534,13 @@ func inspectSecret(secret corev1.Secret) finding {
 	}
 	metadata, metadataErr := certinventory.InspectChainDER(rawCertificates)
 	f.setCertificateInventory(metadata)
+	chainAssessment := assessment.AssessCertificateChain(assessment.CertificateChainInput{
+		Certificates: metadata.Chain,
+		// A TLS Secret can contain an issuer chain but does not establish which
+		// root is configured as a trust anchor for its consumers.
+		TrustValidation: assessment.TrustNotAssessed,
+	})
+	f.CertificateChainAssessment = &chainAssessment
 	raw := rawCertificates[0]
 	cert, err := x509.ParseCertificate(raw)
 	if err != nil {
@@ -548,9 +555,9 @@ func inspectSecret(secret corev1.Secret) finding {
 	return f
 }
 
-func verifyPeerChain(certs []*x509.Certificate, serverName string) error {
+func verifyPeerChain(certs []*x509.Certificate, serverName string) ([]*x509.Certificate, error) {
 	if len(certs) == 0 {
-		return fmt.Errorf("no peer certificates presented")
+		return nil, fmt.Errorf("no peer certificates presented")
 	}
 	intermediates := x509.NewCertPool()
 	for _, cert := range certs[1:] {
@@ -563,12 +570,15 @@ func verifyPeerChain(certs []*x509.Certificate, serverName string) error {
 			roots = sysPool
 		}
 	}
-	_, err := certs[0].Verify(x509.VerifyOptions{
+	chains, err := certs[0].Verify(x509.VerifyOptions{
 		DNSName:       serverName,
 		Roots:         roots,
 		Intermediates: intermediates,
 	})
-	return err
+	if err != nil || len(chains) == 0 {
+		return nil, err
+	}
+	return chains[0], nil
 }
 
 func probe(ctx context.Context, target, source string, timeout time.Duration, insecure bool, reportFailure bool, allowRawIP bool) (finding, bool) {
@@ -645,7 +655,7 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 	classicalFallback := probeClassicalFallback(ctx, address, serverName, timeout)
 	tls12Fallback := probeTLS12Fallback(ctx, address, serverName, timeout)
 	hybridRequired := hybrid && !classicalFallback && !tls12Fallback
-	chainErr := verifyPeerChain(state.PeerCertificates, serverName)
+	verifiedChain, chainErr := verifyPeerChain(state.PeerCertificates, serverName)
 	trusted := chainErr == nil
 	class, sev, reasons := evaluateLive(cert, bits, state.Version, hybrid, classicalFallback, tls12Fallback, chainErr, insecure)
 
@@ -664,7 +674,38 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 		Reasons:              reasons,
 	}
 	f.setCertificateInventory(inventory)
+	chainAssessment := assessLiveCertificateChain(inventory.Chain, verifiedChain, chainErr)
+	f.CertificateChainAssessment = &chainAssessment
 	return f, true, false
+}
+
+func assessLiveCertificateChain(entries []certinventory.ChainEntry, verifiedChain []*x509.Certificate, validationErr error) assessment.CertificateChainAssessment {
+	input := assessment.CertificateChainInput{
+		Certificates:    entries,
+		TrustValidation: assessment.TrustFailed,
+		TrustAnchor:     assessment.TrustAnchor{Configured: true},
+	}
+	if trustedRoots != nil {
+		input.TrustAnchor.Source = "configured-roots"
+	} else {
+		input.TrustAnchor.Source = "system-roots"
+	}
+	if validationErr != nil {
+		return assessment.AssessCertificateChain(input)
+	}
+	input.TrustValidation = assessment.TrustValidated
+	input.Complete = len(verifiedChain) > 0
+	input.TrustAnchor.CertificateObserved = len(verifiedChain) > 0
+	if len(verifiedChain) > 0 {
+		input.TrustAnchor.PublicKey = certinventory.Inspect(verifiedChain[len(verifiedChain)-1]).PublicKey
+		// verifiedChain includes its trust anchor; its self-signature is not a
+		// relevant issuer signature, so remove that corresponding inventory item
+		// when the server supplied it.
+		if len(entries) == len(verifiedChain) {
+			input.Certificates = entries[:len(entries)-1]
+		}
+	}
+	return assessment.AssessCertificateChain(input)
 }
 
 func isTransientProbeError(err error) bool {

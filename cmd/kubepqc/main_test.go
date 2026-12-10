@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jasperjumelet/kubepqc/internal/assessment"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -85,6 +86,9 @@ func TestInspectSecretRecordsIndependentCertificateInventory(t *testing.T) {
 	}
 	if finding.CertificateIssuer == "" || finding.CertificateSubject != "CN=workload.default.svc" || finding.CertificateNotBefore == nil || finding.CertificateExpiresAt == nil {
 		t.Fatalf("missing identity or validity inventory: %#v", finding)
+	}
+	if finding.CertificateChainAssessment == nil || finding.CertificateChainAssessment.Posture != assessment.CertificateChainClassical || finding.CertificateChainAssessment.TrustValidation != assessment.TrustNotAssessed {
+		t.Fatalf("unexpected chain assessment: %#v", finding.CertificateChainAssessment)
 	}
 }
 
