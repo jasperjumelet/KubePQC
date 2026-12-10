@@ -71,8 +71,8 @@ Each finding includes these independent JSON fields:
 | --- | --- |
 | `certificatePublicKey*` | Subject public-key algorithm, family, OID, legacy status, explicit recognition, and Go X.509 validation support. |
 | `certificateSignature*` | Certificate signature algorithm, family, OID, legacy status, explicit recognition, and Go X.509 validation support. |
-| `certificateSignatureVerification` | ML-DSA signature-check result, distinct from algorithm recognition and certificate trust. |
-| `certificateChain` | Non-secret algorithm and ML-DSA verification inventory for each available certificate, leaf to root. |
+| `certificateSignatureVerification` | ML-DSA or SLH-DSA signature-check result, distinct from algorithm recognition and certificate trust. |
+| `certificateChain` | Non-secret algorithm and PQC-signature verification inventory for each available certificate, leaf to root. |
 | `certificateIssuer`, `certificateSubject` | X.509 distinguished names. |
 | `certificateNotBefore`, `certificateExpiresAt` | Certificate validity bounds in UTC. |
 
