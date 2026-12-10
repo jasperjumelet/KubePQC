@@ -18,10 +18,14 @@ checks the active context before every Kubernetes call and always passes
 - `fixtures/hybrid-tls-demo.yaml`: TLS 1.3 endpoint requiring
   `X25519MLKEM768`; expected result is `Hybrid-Required`, not fully
   PQC-authenticated, because its certificate remains classical.
+- `certfixtures`: generates temporary TLS Secret data for classical, ML-DSA
+  incomplete, and mixed PQC/classical chain-inventory cases. It does not
+  create a live TLS server and never writes key material to this repository.
 
-The two TLS fixtures require test-only TLS Secrets. Do not commit certificates,
-keys, kubeconfigs, or generated CA files. Keep generated material under a
-temporary directory outside this repository.
+The validation script generates the certificate-inventory Secret fixtures in a
+temporary directory. Do not commit certificates, keys, kubeconfigs, or
+generated CA files. The TLS endpoint fixtures still require their test-only
+Secrets before application.
 
 ## Run when Minikube is available
 
@@ -30,5 +34,7 @@ bash test/integration/minikube/validate.sh
 ```
 
 The script first checks API readiness, then applies the read-only scanner RBAC
-and dashboard fixture. It does not install or modify a CNI, service mesh,
-cloud network configuration, or any workload outside `kubepqc-system`.
+and dashboard fixture, creates only the named test TLS Secrets in
+`kubepqc-system`, and checks the scanner's JSON output. It does not install or
+modify a CNI, service mesh, cloud network configuration, or any workload
+outside `kubepqc-system`.
