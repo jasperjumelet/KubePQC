@@ -11,6 +11,7 @@ import (
 	"github.com/cloudflare/circl/sign/mldsa/mldsa44"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
+	"github.com/cloudflare/circl/sign/slhdsa"
 	"github.com/jasperjumelet/kubepqc/internal/standards"
 )
 
@@ -62,7 +63,7 @@ type Algorithm struct {
 	NISTStandards         []standards.Reference `json:"nistStandards,omitempty"`
 }
 
-// VerificationStatus records the result of a cryptographic ML-DSA signature
+// VerificationStatus records the result of a cryptographic PQC signature
 // check. It is deliberately independent from algorithm recognition: an OID
 // can be recognized even when verification is not possible.
 type VerificationStatus string
@@ -95,7 +96,8 @@ type ChainEntry struct {
 type Metadata struct {
 	PublicKey Algorithm `json:"publicKey"`
 	Signature Algorithm `json:"signature"`
-	// SignatureVerification applies only to ML-DSA certificate signatures.
+	// SignatureVerification applies only to ML-DSA and SLH-DSA certificate
+	// signatures.
 	// Classical verification remains Go X.509's responsibility.
 	SignatureVerification Verification `json:"signatureVerification"`
 	Chain                 []ChainEntry `json:"chain,omitempty"`
@@ -174,8 +176,8 @@ func InspectDER(raw []byte) (Metadata, error) {
 }
 
 // InspectChainDER inventories every supplied certificate and verifies an
-// ML-DSA certificate signature against the next issuer certificate. The last
-// certificate is checked against itself only when it is ML-DSA self-signed.
+// ML-DSA or SLH-DSA certificate signature against the next issuer certificate.
+// The last certificate is checked against itself only when it is PQC self-signed.
 // This verifies signatures only; it does not establish trust, path validity,
 // name constraints, or certificate-chain completeness.
 func InspectChainDER(rawCertificates [][]byte) (Metadata, error) {
@@ -198,7 +200,7 @@ func InspectChainDER(rawCertificates [][]byte) (Metadata, error) {
 		if i+1 < len(rawCertificates) {
 			issuer = rawCertificates[i+1]
 		}
-		verification := verifyCertificateMLDSA(raw, issuer)
+		verification := verifyCertificatePQC(raw, issuer)
 		if verification.Status != VerificationNotAttempted {
 			metadata.SignatureVerification = verification
 			if i == 0 {
@@ -258,13 +260,63 @@ func VerifyMLDSA(oid asn1.ObjectIdentifier, publicKey, message, signature []byte
 	return Verification{Status: VerificationInvalid, Detail: "ML-DSA signature did not verify"}
 }
 
-func verifyCertificateMLDSA(childDER, issuerDER []byte) Verification {
+// VerifySLHDSA verifies a pure SLH-DSA signature (empty context string) using
+// the FIPS 205 parameter set named by oid. Certificate signatures are pure
+// signatures, not HashSLH-DSA signatures.
+func VerifySLHDSA(oid asn1.ObjectIdentifier, publicKey, message, signature []byte) Verification {
+	id, ok := slhDSAID(oid)
+	if !ok {
+		return Verification{Status: VerificationUnsupported, Detail: "not an SLH-DSA algorithm identifier"}
+	}
+	key := slhdsa.PublicKey{ID: id}
+	if err := key.UnmarshalBinary(publicKey); err != nil {
+		return Verification{Status: VerificationInvalid, Detail: "SLH-DSA public key has an invalid length or encoding"}
+	}
+	if slhdsa.Verify(&key, slhdsa.NewMessage(message), signature, nil) {
+		return Verification{Status: VerificationVerified}
+	}
+	return Verification{Status: VerificationInvalid, Detail: "SLH-DSA signature did not verify"}
+}
+
+func slhDSAID(oid asn1.ObjectIdentifier) (slhdsa.ID, bool) {
+	// NIST Computer Security Objects Register assignments, FIPS 205.
+	switch oid.String() {
+	case "2.16.840.1.101.3.4.3.20":
+		return slhdsa.SHA2_128s, true
+	case "2.16.840.1.101.3.4.3.21":
+		return slhdsa.SHA2_128f, true
+	case "2.16.840.1.101.3.4.3.22":
+		return slhdsa.SHA2_192s, true
+	case "2.16.840.1.101.3.4.3.23":
+		return slhdsa.SHA2_192f, true
+	case "2.16.840.1.101.3.4.3.24":
+		return slhdsa.SHA2_256s, true
+	case "2.16.840.1.101.3.4.3.25":
+		return slhdsa.SHA2_256f, true
+	case "2.16.840.1.101.3.4.3.26":
+		return slhdsa.SHAKE_128s, true
+	case "2.16.840.1.101.3.4.3.27":
+		return slhdsa.SHAKE_128f, true
+	case "2.16.840.1.101.3.4.3.28":
+		return slhdsa.SHAKE_192s, true
+	case "2.16.840.1.101.3.4.3.29":
+		return slhdsa.SHAKE_192f, true
+	case "2.16.840.1.101.3.4.3.30":
+		return slhdsa.SHAKE_256s, true
+	case "2.16.840.1.101.3.4.3.31":
+		return slhdsa.SHAKE_256f, true
+	default:
+		return 0, false
+	}
+}
+
+func verifyCertificatePQC(childDER, issuerDER []byte) Verification {
 	child, err := parseWire(childDER)
 	if err != nil {
 		return Verification{Status: VerificationNotAttempted}
 	}
 	signature := knownOID(child.signatureOID)
-	if signature.Family != "ml-dsa" {
+	if signature.Family != "ml-dsa" && signature.Family != "slh-dsa" {
 		return Verification{Status: VerificationNotAttempted}
 	}
 	issuer, err := parseWire(issuerDER)
@@ -272,9 +324,12 @@ func verifyCertificateMLDSA(childDER, issuerDER []byte) Verification {
 		return Verification{Status: VerificationUnsupported, Detail: "issuer certificate could not be decoded"}
 	}
 	if !issuer.publicKeyOID.Equal(child.signatureOID) {
-		return Verification{Status: VerificationUnsupported, Detail: "issuer public-key algorithm does not match the ML-DSA signature algorithm"}
+		return Verification{Status: VerificationUnsupported, Detail: "issuer public-key algorithm does not match the PQC signature algorithm"}
 	}
-	return VerifyMLDSA(child.signatureOID, issuer.publicKey, child.tbsDER, child.signature)
+	if signature.Family == "ml-dsa" {
+		return VerifyMLDSA(child.signatureOID, issuer.publicKey, child.tbsDER, child.signature)
+	}
+	return VerifySLHDSA(child.signatureOID, issuer.publicKey, child.tbsDER, child.signature)
 }
 
 type certificateAlgorithms struct {

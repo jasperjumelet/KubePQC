@@ -1,6 +1,7 @@
 package certinventory
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -16,6 +17,7 @@ import (
 	"github.com/cloudflare/circl/sign/mldsa/mldsa44"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
+	"github.com/cloudflare/circl/sign/slhdsa"
 )
 
 func TestInspectClassifiesRSAAndECDSAIndependently(t *testing.T) {
@@ -117,6 +119,87 @@ func TestMLDSAParameterSetsAreRecognized(t *testing.T) {
 				t.Fatalf("algorithm = %#v", got)
 			}
 		})
+	}
+}
+
+func TestSLHDSAParameterSetsAreRecognized(t *testing.T) {
+	tests := []struct {
+		oid  asn1.ObjectIdentifier
+		name string
+		id   slhdsa.ID
+	}{
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 20}, "SLH-DSA-SHA2-128s", slhdsa.SHA2_128s},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 21}, "SLH-DSA-SHA2-128f", slhdsa.SHA2_128f},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 22}, "SLH-DSA-SHA2-192s", slhdsa.SHA2_192s},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 23}, "SLH-DSA-SHA2-192f", slhdsa.SHA2_192f},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 24}, "SLH-DSA-SHA2-256s", slhdsa.SHA2_256s},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 25}, "SLH-DSA-SHA2-256f", slhdsa.SHA2_256f},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 26}, "SLH-DSA-SHAKE-128s", slhdsa.SHAKE_128s},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 27}, "SLH-DSA-SHAKE-128f", slhdsa.SHAKE_128f},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 28}, "SLH-DSA-SHAKE-192s", slhdsa.SHAKE_192s},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 29}, "SLH-DSA-SHAKE-192f", slhdsa.SHAKE_192f},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 30}, "SLH-DSA-SHAKE-256s", slhdsa.SHAKE_256s},
+		{asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 31}, "SLH-DSA-SHAKE-256f", slhdsa.SHAKE_256f},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			algorithm := knownOID(test.oid)
+			if algorithm.Name != test.name || algorithm.Family != "slh-dsa" || algorithm.Status != Unsupported || algorithm.Recognition != Recognized || algorithm.X509ValidationSupport != X509ValidationUnsupported || len(algorithm.NISTStandards) != 1 || algorithm.NISTStandards[0].ID != "FIPS-205" {
+				t.Fatalf("algorithm = %#v", algorithm)
+			}
+			id, ok := slhDSAID(test.oid)
+			if !ok || id != test.id {
+				t.Fatalf("parameter set = %v, %t; want %v, true", id, ok, test.id)
+			}
+		})
+	}
+}
+
+func TestVerifySLHDSATestVectors(t *testing.T) {
+	message := []byte("KubePQC SLH-DSA FIPS 205 verification test vector")
+	for _, test := range []struct {
+		name string
+		oid  asn1.ObjectIdentifier
+		id   slhdsa.ID
+	}{
+		{"SLH-DSA-SHA2-128s", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 20}, slhdsa.SHA2_128s},
+		{"SLH-DSA-SHA2-128f", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 21}, slhdsa.SHA2_128f},
+		{"SLH-DSA-SHA2-192s", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 22}, slhdsa.SHA2_192s},
+		{"SLH-DSA-SHA2-192f", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 23}, slhdsa.SHA2_192f},
+		{"SLH-DSA-SHA2-256s", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 24}, slhdsa.SHA2_256s},
+		{"SLH-DSA-SHA2-256f", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 25}, slhdsa.SHA2_256f},
+		{"SLH-DSA-SHAKE-128s", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 26}, slhdsa.SHAKE_128s},
+		{"SLH-DSA-SHAKE-128f", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 27}, slhdsa.SHAKE_128f},
+		{"SLH-DSA-SHAKE-192s", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 28}, slhdsa.SHAKE_192s},
+		{"SLH-DSA-SHAKE-192f", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 29}, slhdsa.SHAKE_192f},
+		{"SLH-DSA-SHAKE-256s", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 30}, slhdsa.SHAKE_256s},
+		{"SLH-DSA-SHAKE-256f", asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 31}, slhdsa.SHAKE_256f},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			// Deterministic entropy makes these self-contained FIPS 205 vectors.
+			publicKey, privateKey, err := slhdsa.GenerateKey(bytes.NewReader(bytes.Repeat([]byte{byte(test.id)}, 128)), test.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			signature, err := slhdsa.SignDeterministic(&privateKey, slhdsa.NewMessage(message), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			encodedPublicKey, err := publicKey.MarshalBinary()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := VerifySLHDSA(test.oid, encodedPublicKey, message, signature); got.Status != VerificationVerified {
+				t.Fatalf("valid vector = %#v", got)
+			}
+			signature[0] ^= 1
+			if got := VerifySLHDSA(test.oid, encodedPublicKey, message, signature); got.Status != VerificationInvalid {
+				t.Fatalf("modified signature = %#v", got)
+			}
+		})
+	}
+	if got := VerifySLHDSA(asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 55555, 1}, nil, nil, nil); got.Status != VerificationUnsupported {
+		t.Fatalf("unsupported algorithm = %#v", got)
 	}
 }
 
@@ -222,6 +305,44 @@ func TestInspectChainDERVerifiesMLDSACertificateChain(t *testing.T) {
 		t.Fatal("expected Go X.509 incompatibility")
 	}
 	if metadata.PublicKey.Name != "ML-DSA-44" || metadata.Signature.Name != "ML-DSA-44" || metadata.SignatureVerification.Status != VerificationVerified || len(metadata.Chain) != 2 || metadata.Chain[0].SignatureVerification.Status != VerificationVerified || metadata.Chain[1].SignatureVerification.Status != VerificationVerified {
+		t.Fatalf("metadata = %#v", metadata)
+	}
+}
+
+func TestInspectChainDERVerifiesSLHDSACertificateChain(t *testing.T) {
+	oid := asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 21} // SHA2-128f
+	publicKey, privateKey, err := slhdsa.GenerateKey(bytes.NewReader(bytes.Repeat([]byte{0x42}, 128)), slhdsa.SHA2_128f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encodedPublicKey, err := publicKey.MarshalBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tbs, err := asn1.Marshal(tbsCertificateWire{
+		SerialNumber:     asn1.RawValue{FullBytes: []byte{2, 1, 1}},
+		Signature:        algorithmIdentifier{Algorithm: oid},
+		Issuer:           asn1.RawValue{FullBytes: []byte{0x30, 0}},
+		Validity:         asn1.RawValue{FullBytes: []byte{0x30, 0}},
+		Subject:          asn1.RawValue{FullBytes: []byte{0x30, 0}},
+		SubjectPublicKey: subjectPublicKeyInfo{Algorithm: algorithmIdentifier{Algorithm: oid}, SubjectPublicKey: asn1.BitString{Bytes: encodedPublicKey, BitLength: len(encodedPublicKey) * 8}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature, err := slhdsa.SignDeterministic(&privateKey, slhdsa.NewMessage(tbs), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := asn1.Marshal(certificateWire{TBSCertificate: asn1.RawValue{FullBytes: tbs}, SignatureAlgorithm: algorithmIdentifier{Algorithm: oid}, SignatureValue: asn1.BitString{Bytes: signature, BitLength: len(signature) * 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, err := InspectChainDER([][]byte{der, der})
+	if err == nil {
+		t.Fatal("expected Go X.509 incompatibility")
+	}
+	if metadata.PublicKey.Name != "SLH-DSA-SHA2-128f" || metadata.Signature.Name != "SLH-DSA-SHA2-128f" || metadata.SignatureVerification.Status != VerificationVerified || len(metadata.Chain) != 2 || metadata.Chain[0].SignatureVerification.Status != VerificationVerified || metadata.Chain[1].SignatureVerification.Status != VerificationVerified {
 		t.Fatalf("metadata = %#v", metadata)
 	}
 }
