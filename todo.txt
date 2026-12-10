@@ -1,5 +1,0 @@
-The forced X25519MLKEM768, classical TLS 1.3 fallback, and TLS 1.2 fallback
-probes are implemented. The remaining product work is tracked in ROADMAP.md.
-
-Service-mesh work remains configuration evidence until it is backed by an
-explicitly documented, safe measurement method. See docs/evidence-model.md.
