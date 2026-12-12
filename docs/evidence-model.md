@@ -84,12 +84,11 @@ capability, while hybrid KEX does not establish PQC certificate authentication.
 
 ## Certificate signature inventory
 
-KubePQC records the leaf certificate presented by each successful live TLS
-probe and the first certificate in every discovered Kubernetes TLS Secret.
-This is certificate metadata only: PEM/DER bytes, private keys, and raw TLS
-traffic are never added to a finding, report, metric, or log.
-
-Each finding includes these independent JSON fields:
+KubePQC describes the chain supplied during the initial successful TLS
+inspection or in a TLS Secret. It retains metadata only. PEM/DER bytes,
+private keys and raw TLS traffic stay out of reports, metrics and logs.
+Additional adapters can supply [PKI](pki-identity.md) or [node certificate
+metadata](node-files.md). The following fields are additive.
 
 | Field group | Meaning |
 | --- | --- |
@@ -97,7 +96,10 @@ Each finding includes these independent JSON fields:
 | `certificateSignature*` | Certificate signature algorithm, family, OID, legacy status, explicit recognition, and Go X.509 validation support. |
 | `certificateSignatureVerification` | ML-DSA or SLH-DSA signature-check result, distinct from algorithm recognition and certificate trust. |
 | `certificateChain` | Non-secret algorithm and PQC-signature verification inventory for each available certificate, leaf to root. |
-| `certificateIssuer`, `certificateSubject` | X.509 distinguished names. |
+| `certificateIssuer`, `certificateSubject` | X.509 distinguished names on the TLS path or TLS Secret. Other adapters omit the subject and hash the issuer. |
+| `certificateType`, `certificateClassification` | Type by constraints and EKU, plus algorithm composition. A mixed key and signature indicate a mixed certificate, independent of transport. |
+| `tlsSamples` | Selected version, cipher and optional group for each successful offer. Each offer can reach a different Service backend. |
+| `inventory` | Versioned v1alpha1 domain, component, evidence state, normalized properties, algorithms and optional node certificate entries. |
 | `certificateNotBefore`, `certificateExpiresAt` | Certificate validity bounds in UTC. |
 
 The older `certificateAlgorithm` and `certificateBits` fields are preserved for

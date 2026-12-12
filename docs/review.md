@@ -58,6 +58,29 @@ and upgraded in place. Optional policy CRDs and writes were left disabled.
   off. Test snapshots stay in their own history scopes. No performance,
   disaster recovery or enforcement guarantees follow from this run.
 
+### Extended inventory verification
+
+The updated local release exercised one control-plane node, including
+the API server, controller manager, scheduler and etcd mirror Pods.
+The tokenless collector supplied 157 certificate entries including 150
+system CAs. All had a key algorithm and size, signature, issuer digest,
+expiry, type and classification. It parsed three public SSH keys.
+Fifteen of sixteen supplied files were readable. SSH includes were omitted
+and the service account public key was rejected. The console reports the
+limited coverage. The collector stayed non-root.
+
+An isolated namespace exercise verified seven public certificate fixtures
+and additional Opaque Secret and ConfigMap entries. The namespace was
+deleted. The regular scanner keeps Secret and ConfigMap list access off.
+A stored extended scan was byte-identical to the report served by the API.
+The scanner image configuration digest matched the runtime identifier.
+A limited CycloneDX document with the two selected crypto dependencies
+from the actual binary linked to the corresponding containers. This
+exercise covers those Go dependencies only. No application runtime or
+traffic reports were supplied. Fake Kubernetes client tests exercised
+two nodes, namespace restrictions, denied access, optional API versions
+and scope isolation.
+
 ## Residual risk
 
 1. The dashboard has no identity layer. NetworkPolicy depends on the cluster
@@ -69,8 +92,9 @@ and upgraded in place. Optional policy CRDs and writes were left disabled.
    hostnames and EndpointSlice addresses.
 3. Neither wildcard hosts nor one Service sample establish coverage of every
    replica. Gateway references are configuration only. TLS clients can reject
-   unsupported certificates before showing a chain. Revocation, traffic
-   capture, mTLS client identity and application-level cryptography are absent.
+   unsupported certificates before showing a chain. Revocation checking and direct traffic
+   capture remain outside the scanner. Application and hop observations
+   depend on reviewed imports and their actual coverage.
 4. The built-in database has no transport TLS, backup or high availability.
    A failed history write has no durable retry queue. Large reports need
    load tests. The browser downloads an entire snapshot before filtering.

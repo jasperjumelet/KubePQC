@@ -17,6 +17,15 @@
         "namespace": { "type": "string", "maxLength": 63, "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$" },
         "trustClusterCA": { "type": "boolean" },
         "clusterDomain": { "type": "string", "minLength": 1, "maxLength": 253 },
+        "extendedInventory": { "type": "boolean" },
+        "includeConfigMaps": { "type": "boolean" },
+        "includeOpaque": { "type": "boolean" },
+        "artifactClaim": { "type": "string" },
+        "sbomConfigMap": { "type": "string", "maxLength": 63, "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$" },
+        "sbomDigests": {
+          "type": "array", "uniqueItems": true, "maxItems": 32,
+          "items": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        },
         "includeSecrets": { "type": "boolean" },
         "allowClusterWideSecrets": { "type": "boolean" },
         "secretNamespaces": {
@@ -24,6 +33,16 @@
           "items": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
         },
         "includePodEndpoints": { "type": "boolean" }
+      }
+    },
+    "nodeReports": {
+      "type": "object",
+      "properties": {
+        "existingClaim": { "type": "string" },
+        "collect": { "type": "boolean" },
+        "nodeSelector": { "type": "object" },
+        "certificateLayout": { "type": "string", "enum": ["kubeadm", "minikube"] },
+        "files": { "type": "array", "uniqueItems": true, "minItems": 1, "items": { "type": "string" } }
       }
     },
     "history": {

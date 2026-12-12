@@ -19,6 +19,14 @@ the test directory and never falls back to sample data.
 
 ## Reading the inventory
 
+For an extended scan, use the coverage strip to open node reports, image
+evidence, reported operations, traffic samples or certificate inventory.
+Image coverage counts Pod containers with imported evidence. Certificate
+counts include repeated observations. Select a node and open **Host file
+coverage** to inspect omitted and rejected inputs. In a CA bundle, search
+by issuer digest, expiry year, public key or signature algorithm.
+
+
 - Select a namespace in the sidebar or header. The chart and score use
   that scope. The score comes from the scanner. An em dash means there
   was no score for that scope.

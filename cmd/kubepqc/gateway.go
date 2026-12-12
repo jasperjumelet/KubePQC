@@ -26,7 +26,7 @@ func gatewayInventory(item unstructured.Unstructured) []finding {
 		port, _, _ := unstructured.NestedInt64(listener, "port")
 		mode, _, _ := unstructured.NestedString(listener, "tls", "mode")
 		target := "gateway/" + item.GetNamespace() + "/" + item.GetName() + "/" + name
-		f := inventory("gateway", target, fmt.Sprintf("Configured %s listener %s on port %d. Live TLS was not assessed", protocol, name, port))
+		f := inventoryEntry("gateway", target, fmt.Sprintf("Configured %s listener %s on port %d. Live TLS was not assessed", protocol, name, port))
 		if mode == "Passthrough" {
 			f.Reasons = append(f.Reasons, "TLS passthrough. Check termination at the backend")
 		} else {

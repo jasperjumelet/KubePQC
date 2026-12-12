@@ -84,6 +84,10 @@ especially with identical release names. A namespace-specific scanner cannot
 retrieve a previous cluster-wide report through the history API because the
 scanner namespace is part of every database query. Disabling Secret inventory
 and choosing a list of Secret namespaces also use separate history scopes.
+Extended scans partition history by adapter settings, endpoints and input
+scope. Helm includes the selected claims, SBOM ConfigMap name, digests, files, certificate layout and node
+selector in that scope. Changing the data inside a claim does not change
+this identifier. Use a new claim and history scope at trust boundaries.
 Order within a namespace list has no effect. Going back to the same selection
 resumes that history. Older snapshots from before this separation remain in
 the original unrestricted scope, even when Secret discovery was disabled at

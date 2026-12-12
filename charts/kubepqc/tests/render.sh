@@ -25,6 +25,11 @@ contains 'gateway.networking.k8s.io'
 contains 'resources: ["gateways"]'
 absent 'kind: ClusterRole'
 absent 'kind: StatefulSet'
+absent 'hostPath:'
+absent 'kind: DaemonSet'
+absent '--include-opaque'
+absent 'resources: ["nodes"'
+absent '--extended-inventory'
 absent 'wait-for-postgres'
 absent 'KUBEPQC_HISTORY_'
 absent 'endpointslices'
@@ -85,7 +90,48 @@ absent 'wait-for-postgres'
 absent 'KUBEPQC_POSTGRES_'
 absent 'kind: Secret'
 
-for invalid in scanner.trustClusterCA=true,scanner.trustedCABundle=x history.enabled=true history.limit=0 history.limit=10001 \
+output=$(render --set scanner.extendedInventory=true,scanner.includeConfigMaps=true,scanner.includeSecrets=true,scanner.includeOpaque=true)
+contains '--include-opaque'
+contains '--extended-inventory'
+contains 'resources: ["configmaps"]'
+contains 'resources: ["deployments"'
+absent 'resources: ["nodes"'
+absent 'resources: ["persistentvolumes"'
+absent 'clusterrolebindings'
+absent 'hostPath:'
+
+nodes='rbac.clusterWide=true,scanner.extendedInventory=true,nodeReports.existingClaim=snapshots,nodeReports.collect=true'
+output=$(render --set "$nodes,scanner.artifactClaim=inputs")
+contains 'kind: DaemonSet'
+contains 'resources: ["nodes"'
+contains 'resources: ["apiservices"]'
+contains 'resources: ["validatingwebhookconfigurations", "mutatingwebhookconfigurations"]'
+absent 'resources: ["rolebindings"'
+absent 'persistentvolumeclaims'
+absent 'clusterrolebindings'
+contains '--node-reports=/reports'
+contains 'name: KUBEPQC_NODE_FILES'
+contains '--artifact-dir=/artifacts'
+contains 'path: "/proc/crypto"'
+contains 'automountServiceAccountToken: false'
+absent 'resources: ["secrets"]'
+absent 'privileged: true'
+absent 'pods/exec'
+
+output=$(render --set "$nodes,nodeReports.files={etcd-peer.crt,sa.pub},nodeReports.certificateLayout=minikube")
+contains 'path: "/var/lib/minikube/certs/etcd/peer.crt"'
+contains 'path: "/var/lib/minikube/certs/sa.pub"'
+absent '.key"'
+digest='a123456789abcdefa123456789abcdefa123456789abcdefa123456789abcdef'
+sboms="scanner.sbomConfigMap=reviewed,scanner.sbomDigests={$digest}"
+output=$(render --set "rbac.clusterWide=true,$sboms")
+contains '--artifact-dir=/artifacts'
+contains "subPath: sha256-$digest.sbom.json"
+absent 'resources: ["configmaps"]'
+absent 'resources: ["secrets"]'
+for invalid in "$sboms" "$nodes,scanner.sbomConfigMap=reviewed" "$nodes,scanner.sbomDigests={bad},scanner.sbomConfigMap=reviewed" "$nodes,$sboms,scanner.artifactClaim=inputs" "$nodes,nodeReports.files={kubelet-client-current.pem}" "$nodes,nodeReports.files={sa.key}" scanner.includeOpaque=true nodeReports.collect=true scanner.artifactClaim=inputs \
+    "$nodes,nodeReports.files={/etc/shadow}" "$nodes,scanner.artifactClaim=snapshots" \
+    scanner.trustClusterCA=true,scanner.trustedCABundle=x history.enabled=true history.limit=0 history.limit=10001 \
     'rbac.clusterWide=true,scanner.includeSecrets=true' \
     'scanner.secretNamespaces={shop}' \
     'rbac.clusterWide=true,scanner.includeSecrets=true,scanner.secretNamespaces={Shop}' \

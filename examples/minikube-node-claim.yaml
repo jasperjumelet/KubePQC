@@ -1,0 +1,11 @@
+# Single-node test only. Use a dedicated ReadWriteMany volume across nodes.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kubepqc-node-reports
+  namespace: kubepqc-system
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 64Mi

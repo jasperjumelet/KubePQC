@@ -83,6 +83,12 @@ type Verification struct {
 // ChainEntry is the non-secret algorithm inventory for one certificate
 // in the presented or configured chain, in leaf-to-root order.
 type ChainEntry struct {
+	PublicKeyBits         int        `json:"publicKeyBits"`
+	Issuer                string     `json:"issuer"`
+	NotAfter              *time.Time `json:"notAfter"`
+	CertificateType       string     `json:"certificateType"`
+	Classification        string     `json:"classification"`
+	issuerDigest          string
 	PublicKey             Algorithm    `json:"publicKey"`
 	Signature             Algorithm    `json:"signature"`
 	SignatureVerification Verification `json:"signatureVerification"`
@@ -92,8 +98,11 @@ type ChainEntry struct {
 // a scanner finding. It deliberately excludes PEM/DER certificate data and
 // serial numbers.
 type Metadata struct {
-	PublicKey Algorithm `json:"publicKey"`
-	Signature Algorithm `json:"signature"`
+	CertificateType string `json:"certificateType"`
+	Classification  string `json:"classification"`
+	issuerDigest    string
+	PublicKey       Algorithm `json:"publicKey"`
+	Signature       Algorithm `json:"signature"`
 	// SignatureVerification applies only to ML-DSA and SLH-DSA certificate
 	// signatures.
 	// Classical verification remains Go X.509's responsibility.
@@ -165,11 +174,15 @@ func decode(raw []byte) (decodedCertificate, error) {
 // Inspect returns metadata for a certificate already parsed by Go.
 func Inspect(cert *x509.Certificate) Metadata {
 	d, _ := decode(cert.Raw)
-	return d.metadata(cert)
+	m := d.metadata(cert)
+	if d.checkProfile(m) != nil {
+		m.Classification = "unknown"
+	}
+	return m
 }
 
 func (d *decodedCertificate) metadata(cert *x509.Certificate) Metadata {
-	m := Metadata{SignatureVerification: Verification{Status: VerificationNotAttempted}}
+	m := Metadata{SignatureVerification: Verification{Status: VerificationNotAttempted}, CertificateType: "unknown", Classification: "unknown"}
 	var publicKey x509.PublicKeyAlgorithm
 	var signature x509.SignatureAlgorithm
 	if cert != nil {
@@ -177,10 +190,19 @@ func (d *decodedCertificate) metadata(cert *x509.Certificate) Metadata {
 		m.Issuer, m.Subject = cert.Issuer.String(), cert.Subject.String()
 		m.NotBefore, m.NotAfter = cert.NotBefore.UTC(), cert.NotAfter.UTC()
 		m.PublicKeyBits = publicKeyBits(cert.PublicKey)
+		m.CertificateType = certificateType(cert)
+		m.issuerDigest = issuerDigest(cert.RawIssuer)
 		m.CertificateParsed = true
 	}
 	m.PublicKey = classifyPublicKey(publicKey, d.tbs.SubjectPublicKey.Algorithm.Algorithm)
 	m.Signature = classifySignature(signature, d.cert.SignatureAlgorithm.Algorithm)
+	if isPQCIdentifier(m.PublicKey) {
+		// For a PQC key, report the actual SPKI payload length, not a parameter-set number or security strength.
+		m.PublicKeyBits = d.tbs.SubjectPublicKey.SubjectPublicKey.BitLength
+	}
+	if cert != nil {
+		m.Classification = certificateClass(m.PublicKey, m.Signature)
+	}
 	return m
 }
 
@@ -204,6 +226,7 @@ func inspectDER(raw []byte) (Metadata, decodedCertificate, error) {
 		return m, d, fmt.Errorf("certificate cannot be parsed by X.509")
 	}
 	if err := d.checkProfile(m); err != nil {
+		m.Classification = "unknown"
 		return m, d, err
 	}
 	d.usable = true
@@ -266,7 +289,7 @@ func InspectChainDER(rawCertificates [][]byte) (Metadata, error) {
 			firstErr = fmt.Errorf("certificate %d: %w", i+1, err)
 		}
 		decoded[i] = d
-		entries[i] = ChainEntry{PublicKey: m.PublicKey, Signature: m.Signature, SignatureVerification: m.SignatureVerification}
+		entries[i] = m.chainEntry()
 	}
 	for i, entry := range entries {
 		if entry.Signature.Family != "ml-dsa" && entry.Signature.Family != "slh-dsa" {

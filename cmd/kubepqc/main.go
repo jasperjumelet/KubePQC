@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jasperjumelet/kubepqc/internal/inventory"
 	"k8s.io/apimachinery/pkg/util/validation"
 )
 
@@ -49,6 +50,9 @@ func main() {
 	var discover, insecure, serve, includePodEndpoints, showVersion bool
 	var listen, clusterDomain, kubeContext string
 	var includeSecrets, updatePolicy bool
+	var extra inventoryOptions
+	var snapshotNode, snapshotDir, inputDir string
+	var repeat time.Duration
 	var timeout, interval time.Duration
 	var maxConcurrency, retryAttempts int
 
@@ -67,6 +71,15 @@ func main() {
 		secretNamespaces = strings.Split(raw, ",")
 		return nil
 	})
+	fs.BoolVar(&extra.Extended, "extended-inventory", false, "inventory control plane, workloads, network and PKI, including nodes at cluster scope")
+	fs.BoolVar(&extra.Opaque, "include-opaque", false, "inspect certificates and presence of key material in Opaque Secrets in Secret scope")
+	fs.BoolVar(&extra.ConfigMaps, "include-configmaps", false, "inspect public certificates and selected policy indicators in ConfigMaps")
+	fs.StringVar(&extra.Artifacts, "artifact-dir", "", "local reviewed folder of application files, SBOMs and observed samples")
+	fs.StringVar(&extra.Nodes, "node-reports", "", "local folder of sanitized node snapshots")
+	fs.DurationVar(&repeat, "snapshot-interval", 0, "repeat node inventory at this interval (at least one minute)")
+	fs.StringVar(&snapshotNode, "node-snapshot", "", "collect Linux node inventory for this node without Kubernetes API access")
+	fs.StringVar(&inputDir, "node-input", "", "directory containing selected system files mounted read-only")
+	fs.StringVar(&snapshotDir, "snapshot-dir", "", "directory for node snapshots")
 	fs.BoolVar(&updatePolicy, "update-policy-status", false, "write audit status for PQCTransportPolicy objects in scope")
 	fs.StringVar(&clusterDomain, "cluster-domain", "cluster.local", "Kubernetes DNS suffix for Service targets")
 	fs.BoolVar(&includePodEndpoints, "include-pod-endpoints", false, "scan ready EndpointSlice addresses for open TCP ports")
@@ -89,10 +102,36 @@ func main() {
 		return
 	}
 
-	if serve && len(endpoints) == 0 {
+	if snapshotNode != "" || snapshotDir != "" || inputDir != "" || repeat != 0 {
+		if (repeat != 0 && repeat < time.Minute) || discover || len(endpoints) > 0 || extra != (inventoryOptions{}) || fs.NArg() != 0 || serve || snapshotNode == "" || len(validation.IsDNS1123Subdomain(snapshotNode)) != 0 || inputDir == "" || snapshotDir == "" {
+			fmt.Fprintln(os.Stderr, "Node mode requires a valid --node-snapshot, --node-input and --snapshot-dir, without scanning flags")
+			os.Exit(exitUsage)
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		for {
+			if err := inventory.WriteNodeSnapshot(inputDir, snapshotDir, snapshotNode); err != nil {
+				fmt.Fprintln(os.Stderr, "Cannot create a node snapshot")
+				os.Exit(1)
+			}
+			if repeat == 0 {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(repeat):
+			}
+		}
+	}
+	if serve && len(endpoints) == 0 && extra.Artifacts == "" {
 		discover = true
 	}
-	if (!discover && len(endpoints) == 0) || fs.NArg() != 0 {
+	if (extra.Extended || extra.ConfigMaps || extra.Opaque) && !discover || (extra.Opaque && !includeSecrets) || (extra.Nodes != "" && (!extra.Extended || namespace != "")) || (extra.Artifacts != "" && namespace != "") {
+		fmt.Fprintln(os.Stderr, "Check inventory scope: Kubernetes adapters require discovery, Opaque requires --include-secrets, and independent imports require cluster scope. Node reports require extended inventory.")
+		os.Exit(exitUsage)
+	}
+	if (!discover && len(endpoints) == 0 && extra.Artifacts == "") || fs.NArg() != 0 {
 		fs.Usage()
 		os.Exit(exitUsage)
 	}
@@ -127,7 +166,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg := dashboardConfig{
-		Kubeconfig: kubeconfig, KubeContext: kubeContext, Namespace: namespace, Discover: discover,
+		inventoryOptions: extra,
+		Kubeconfig:       kubeconfig, KubeContext: kubeContext, Namespace: namespace, Discover: discover,
 		SecretNamespaces: secretNamespaces,
 		Endpoints:        endpoints, Listen: listen, Interval: interval, Timeout: timeout,
 		Scan:     scanConfig{MaxConcurrency: maxConcurrency, RetryAttempts: retryAttempts, ClusterDomain: clusterDomain, IncludeSecrets: includeSecrets, UpdatePolicy: updatePolicy},

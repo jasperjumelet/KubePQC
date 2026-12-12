@@ -74,7 +74,10 @@ var slhDSA = map[string]slhProfile{
 }
 
 func knownOID(oid asn1.ObjectIdentifier) Algorithm {
-	id := oid.String()
+	return knownOIDString(oid.String())
+}
+
+func knownOIDString(id string) Algorithm {
 	var name, family string
 	switch {
 	case mlKEM[id] != nil:

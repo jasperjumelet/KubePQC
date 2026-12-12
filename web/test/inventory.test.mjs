@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evidenceSummary, inView, matches, namespaceCounts, normalize, primaryCheck, secretCoverage } from '../src/inventory.js'
+import { coverageSummary, evidenceSummary, inView, matches, namespaceCounts, normalize, primaryCheck, secretCoverage } from '../src/inventory.js'
 import { report } from './sample.mjs'
 
 const rows = report.findings.map(normalize)
@@ -67,4 +67,50 @@ test('scope distinguishes disabled, selected and excluded Secret namespaces', ()
   assert.equal(secretCoverage({...scope, includeSecrets:false}, null), 'TLS Secret inventory off')
   assert.equal(secretCoverage({}, null), '')
   assert.equal(secretCoverage({kubernetes:false}, null), '')
+})
+
+test('workload filtering includes container evidence, node and non-PQC algorithms', () => {
+  const row=normalize({source:'inventory/workloads',resource:{kind:'pod',name:'store',namespace:'ops'},
+    inventory:{domain:'workloads',component:'sync',properties:{Node:'edge', 'Library markers':'OpenSSL'},algorithms:['AES-256']},
+    evidence:[{state:'configured'}]})
+  assert.ok(inView(row,'workloads'))
+  assert.ok(filter(row,{node:'edge',query:'openssl',state:'configured',family:'alg:AES-256'}))
+  assert.ok(!filter(row,{node:'another'}))
+  assert.ok(!filter(row,{state:'negotiated'}))
+  assert.ok(!filter(row,{family:'ml-kem'}))
+  assert.ok(!inView(row,'tls'))
+})
+test('observed flows and policy metadata stay apart', () => {
+  const observed=normalize({source:'inventory/network',resource:{kind:'flow',name:'store'},inventory:{domain:'network'}})
+  const policy=normalize({source:'inventory/network',resource:{kind:'peerauthentication',name:'strict'},inventory:{domain:'network'}})
+  assert.ok(inView(observed,'flows') && inView(observed,'network') && inView(policy,'network'))
+  assert.ok(!inView(policy,'flows') && !inView(observed,'tls'))
+})
+
+test('control plane filters include measured API and node certificates without inferring TLS probes', () => {
+  const api=normalize({source:'service/default/kubernetes',certificatePublicKeyAlgorithm:'RSA',tlsSamples:[{group:'X25519'}]})
+  assert.ok(inView(api,'control-plane') && inView(api,'certs') && inView(api,'network'))
+  assert.ok(filter(api,{query:'X25519',family:'alg:RSA'}))
+  const node=normalize({resource:{kind:'node'},inventory:{domain:'nodes',component:'etcd peer certificate',certificates:[{publicKey:'ECDSA',classification:'classical'}]}})
+  assert.ok(inView(node,'control-plane') && inView(node,'certs') && !inView(node,'tls'))
+  assert.ok(filter(node,{query:'classical',family:'alg:ECDSA'}))
+})
+test('image associations differ from runtime operations', () => {
+  const image=normalize({resource:{kind:'pod'},inventory:{domain:'workloads',properties:{'Container type':'init'}}})
+  const sample=normalize({resource:{kind:'runtime'},inventory:{domain:'workloads',state:'inventory-only'}})
+  assert.ok(inView(image,'images') && !inView(sample,'images'))
+  assert.ok(filter(sample,{state:'Runtime sample'}) && !filter(sample,{state:'negotiated'}))
+})
+
+test('coverage excludes templates, control-plane duplicates and unmatched images', () => {
+  const covered = { 'Container type':'regular','File association':'matches' }
+  const container=(kind,domain,properties)=>normalize({resource:{kind},inventory:{domain,properties}})
+  const c=coverageSummary([
+    container('pod','workloads',covered),container('pod','workloads',{'Container type':'init'}),
+    container('deployment','workloads',covered),container('pod','control-plane',covered),
+    container('runtime','workloads',{}),container('flow','network',{}),
+    normalize({resource:{kind:'node'},inventory:{domain:'nodes'}}),
+    normalize({resource:{kind:'node'},inventory:{domain:'nodes',component:'Host file coverage',properties:{rejected:'X'}}})
+  ])
+  assert.deepEqual(c,{nodes:1,snapshots:1,partial:1,containers:2,images:1,events:1,flows:1,certificates:0})
 })

@@ -61,6 +61,7 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 		if probeErr == nil && restricted.CurveID == tlsprobe.MLKEM1024 {
 			f := failedProbeFinding(target, source, err)
 			f.PureKEMProbeGroup = "MLKEM1024"
+			f.TLSSamples = []tlsprobe.Sample{tlsprobe.Selection("ML-KEM only", restricted)}
 			f.Reasons = append(f.Reasons, "Only a restricted standalone ML-KEM-1024 handshake was observed. Default TLS and trust remain unassessed")
 			return f, true, false
 		}
@@ -81,6 +82,7 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 	chain, chainErr := verifyPeerChain(state.PeerCertificates, serverName)
 	trusted := chainErr == nil
 	f := finding{Target: target, Source: source, TLSVersion: tlsVersion(state.Version), CipherSuite: tls.CipherSuiteName(state.CipherSuite),
+		TLSSamples:  append([]tlsprobe.Sample{tlsprobe.Selection("Default", state)}, caps.Samples...),
 		CertTrusted: &trusted, HybridKEXSupported: caps.Hybrid, HybridProbeGroup: caps.HybridGroup,
 		ClassicalKEXFallback: caps.Classical, TLS12Fallback: caps.TLS12}
 	if state.CurveID != 0 {

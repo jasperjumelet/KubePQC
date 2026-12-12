@@ -17,6 +17,12 @@ func normalizedEvidence(f finding, observedAt time.Time) []evidence.Observation 
 	description := strings.Join(f.Reasons, "; ")
 
 	switch {
+	case f.Inventory != nil:
+		asset = f.Resource
+		state, confidence = evidence.InventoryOnly, "medium"
+		if f.Inventory.State == "configured" {
+			state = evidence.Configured
+		}
 	case f.Source == "service-inventory" || f.Source == "ingress-inventory":
 		asset = kubernetesAsset(strings.TrimSuffix(f.Source, "-inventory"), f.Target)
 		state, confidence = evidence.InventoryOnly, "high"

@@ -210,3 +210,26 @@ small { font: 12px/16px Geist, sans-serif; color: var(--muted); display: block }
   td:nth-child(4) { grid-area: 1 / 2; justify-self: end }
   td:nth-child(5) { grid-area: 2 / 2; justify-self: end }
 }
+
+.scope-note { color:var(--secondary); font-size:13px; margin:-4px 20px 16px; max-width:76ch; line-height:1.55 }
+.algorithm.truncate { display:block }
+.filter.scope { max-width:100%; min-height:36px; height:auto; padding-block:6px; overflow-wrap:anywhere }
+nav[aria-label="Inventory views"] { padding:12px 0 16px }
+nav[aria-label="Inventory views"] button { height:32px; font-size:13px; gap:9px }
+nav .number { margin-left:auto }
+aside { scrollbar-width:thin; scrollbar-color:#494e5a transparent }
+@media (max-width:660px) { .scope-note { margin: 0 16px 16px } }
+
+.coverage { display: flex; padding: 14px 0; flex-wrap: wrap }
+.coverage button { flex: 1 1 135px; text-align:left; padding: 2px 20px; border-left:1px solid var(--line) }
+.coverage button:first-child { border:0 }
+.coverage button:hover { color:var(--blue) }
+.coverage span { display:flex; align-items:center; justify-content:space-between; color:var(--secondary); font-size:12px }
+.coverage span svg { width:14px; color:var(--muted) }
+.coverage strong { display:inline-block; font-size:19px; line-height:26px; font-weight:550; margin-top:4px }
+.coverage small { color:var(--action); margin-left:8px; font-size:12px }
+@media (max-width:1150px) { .coverage button { padding:2px 12px } .coverage small { display:block; margin:0 } }
+@media (max-width:760px) {
+  .coverage { display:grid; grid-template-columns:repeat(2,1fr); gap:12px 0 }
+  .coverage button:nth-child(odd) { border:0 }
+}

@@ -7,15 +7,16 @@
 
 <!-- release-version: 0.2.0-dev -->
 
-KubePQC is an in-cluster TLS and post-quantum readiness scanner. It discovers
-TLS-relevant Kubernetes resources, performs local TLS capability probes, and
-provides a dashboard, JSON report API, and Prometheus metrics. It does not
-export private keys, raw traffic, Secret values, or kubeconfig contents.
+KubePQC inventories Kubernetes resources, probes selected Service ports and
+Ingress hosts for TLS capabilities, and exposes a dashboard, JSON reports
+and Prometheus metrics. Review DNS and outbound access before widening
+discovery. Ingress names can resolve outside the cluster.
 
-`Hybrid-Ready` is evidence that an endpoint accepts a tested TLS 1.3
-hybrid ML-KEM key-exchange group. It is not evidence that ordinary
-client traffic negotiated hybrid KEX, nor that the certificate uses
-post-quantum authentication.
+`Hybrid-Ready` records acceptance of a tested TLS 1.3 hybrid ML-KEM group
+on one sampled connection. Check ordinary client negotiation, certificate
+public keys and signatures, and trust separately. See the [evidence
+model](../../docs/evidence-model.md) and [NIST assessment
+boundaries](../../docs/nist-alignment.md).
 
 ## Local installation
 
@@ -41,6 +42,31 @@ only after reviewing the implications below. For a single existing namespace,
 set `scanner.namespace`. Helm creates the Role and RoleBinding there, with the
 ServiceAccount in the release namespace.
 
+## Choose the evidence you need
+
+The default installation scans the release namespace. To inventory
+visible cluster resources across all namespaces, use this values file.
+Secret reads, ConfigMap inspection, host access and file imports stay off.
+
+```yaml
+rbac:
+  clusterWide: true
+scanner:
+  extendedInventory: true
+```
+
+| Area | Evidence and limits |
+| --- | --- |
+| [Control plane](../../docs/control-plane.md) | Visible component Pods, admission webhooks and aggregated APIs. Optional ConfigMap inspection adds authentication, TLS and encryption provider settings. Hidden control planes and etcd disk encryption remain unknown. |
+| [Worker and control-plane nodes](../../docs/node-files.md) | Node roles and versions require cluster-wide extended inventory. OS cryptography requires a separate snapshot per node. Check missing or stale reports. |
+| [Workloads](../../docs/workloads.md) | Controller templates, Pods, init containers, sidecars and declared crypto settings. Verify which libraries a running process uses separately. |
+| [Network and service mesh](../../docs/network.md) | Proxy and gateway settings, network policies and mesh authentication rules. Check actual traffic and policy attachment per path. |
+| [Certificates and PKI](../../docs/pki-identity.md) | Public certificate chains, issuers, requests and trust references. Explicitly select any ConfigMap or Secret inputs. A private key marker calls for operator review. |
+
+Check **Scan details** for unavailable APIs and permission failures.
+Coverage depends on API visibility and the selected inputs. Dashboard
+filters change the view only. Restrict access to the entire report.
+
 ## Configuration
 
 | Value | Default | Description |
@@ -49,8 +75,20 @@ ServiceAccount in the release namespace.
 | `image.tag` | chart app version | Image tag to deploy. |
 | `scanner.scanInterval` | `5m` | Interval between active scans. |
 | `scanner.timeout` | `8s` | Timeout for each TLS handshake. |
+| `scanner.maxConcurrency` | `8` | Maximum simultaneous probes. See [scan scheduling](../../docs/scanner-scheduling.md). |
+| `scanner.retryAttempts` | `1` | Additional attempts for transient failures. |
 | `scanner.namespace` | empty | An explicit namespace overrides cluster-wide discovery. |
 | `scanner.clusterDomain` | `cluster.local` | DNS suffix for Service probes. |
+| `scanner.extendedInventory` | `false` | Add the resource lists in [extended permissions](#extended-permissions). |
+| `scanner.includeConfigMaps` | `false` | Inspect public certificates and selected configuration formats throughout the discovery scope. |
+| `scanner.includeOpaque` | `false` | Inspect Opaque Secrets for public certificates and key markers. Requires `scanner.includeSecrets=true`. |
+| `scanner.sbomConfigMap`, `scanner.sbomDigests` | empty | Existing ConfigMap in the release namespace and 1–32 reviewed digest keys for small JSON SBOMs. Replaces the artifact claim. No API read grant. |
+| `scanner.artifactClaim` | empty | Dedicated claim for reviewed inputs under cluster-wide discovery. |
+| `nodeReports.existingClaim` | empty | Node snapshot claim. Requires cluster-wide extended inventory. |
+| `nodeReports.collect` | `false` | Deploy the Linux collector. Requires `nodeReports.existingClaim`. |
+| `nodeReports.files` | `[proc-crypto]` | Allowlisted host files for the collector. The default reads kernel Crypto API entries. |
+| `nodeReports.certificateLayout` | `kubeadm` | Select `kubeadm` or `minikube` paths for selected public certificate inputs. |
+| `nodeReports.nodeSelector` | `{}` | Additional placement labels for the Linux collector. |
 | `scanner.includeSecrets` | `false` | Enable TLS Secret inventory and its list permission. |
 | `scanner.secretNamespaces` | `[]` | Limit Secret discovery to these existing namespaces during cluster-wide scans. |
 | `scanner.allowClusterWideSecrets` | `false` | With Secret discovery enabled, explicitly grant access to all Secrets in the cluster. Incompatible with a namespace list. |
@@ -65,8 +103,8 @@ ServiceAccount in the release namespace.
 | `service.type` | `ClusterIP` | Kubernetes service type for the dashboard. |
 | `history.enabled` | `false` | Persist redacted snapshots in PostgreSQL. |
 | `history.existingSecret` | empty | Name of a pre-existing Secret in the release namespace. |
-| `history.external` | `false` | Use a supplied PostgreSQL URL instead of creating a database. |
-| `history.scope` | release namespace/name | Unique per scanning installation. Scanner namespace and TLS Secret selection partition the history automatically. |
+| `history.external` | `false` | Connect to an existing PostgreSQL database using the URL in the selected Secret. |
+| `history.scope` | release namespace/name | Unique per scanning installation. Input scope further partitions history. |
 | `history.limit` | `100` | Keep this many snapshots per scope, from 1 to 10,000. |
 | `history.postgres.size` | `5Gi` | Requested storage for the bundled PostgreSQL PVC. |
 | `history.postgres.storageClass` | empty | Use the cluster default StorageClass unless specified. |
@@ -92,25 +130,83 @@ scans unless `scanner.allowClusterWideSecrets` is explicitly enabled.
 For local CLI use, the equivalent list is `--secret-namespaces=payments,edge`
 with `--include-secrets=true`. Inspect the scope in **Scan details**.
 
-| API group | Resource | Verb | Purpose |
-| --- | --- | --- | --- |
-| core | `services` | list | Service inventory and TLS target selection |
-| core | `pods` | list | Linkerd sidecar inventory |
-| core | `secrets` | list | TLS Secret certificates, only when enabled |
-| `networking.k8s.io` | `ingresses` | list | Ingress inventory and TLS target selection |
-| `gateway.networking.k8s.io` | `gateways` | list | Gateway v1 listener inventory when installed |
-| `cert-manager.io` | `certificates` | list | Certificate metadata when installed |
-| `discovery.k8s.io` | `endpointslices` | list | Optional pod endpoint TCP checks |
-| `security.kubepqc.io` | `pqctransportpolicies` | list | Opt-in policy evaluation |
-| `security.kubepqc.io` | `pqctransportpolicies/status` | update | Opt-in audit status publication |
+### Base and optional permissions
 
-The scanner requests TLS Secrets with a type selector, but Kubernetes
-`list` allows reading **all Secret contents in scope**. This includes database
-credentials if the release namespace is in scope. Keep inventory disabled
-where that access is inappropriate. The database pod mounts no API token.
-The supplied policy CRD is cluster-scoped installation metadata even when
-the scanner uses a namespaced Role. Use Helm's `--skip-crds` on installation
-when the CRD is managed separately or policy reporting is unnecessary.
+With `rbac.create=true`, the chart grants `list` on these resources in
+the discovery scope. The Secret selection above applies independently.
+
+| Enabled by | API group | Resources |
+| --- | --- | --- |
+| Always | core | `services`, `pods` |
+| Always | `networking.k8s.io` | `ingresses` |
+| Always | `gateway.networking.k8s.io` | `gateways` |
+| Always | `cert-manager.io` | `certificates` |
+| `scanner.includeSecrets` | core | `secrets` |
+| `scanner.includeConfigMaps` | core | `configmaps` |
+| `scanner.includePodEndpoints` | `discovery.k8s.io` | `endpointslices` |
+| `rbac.updatePolicyStatus` | `security.kubepqc.io` | `pqctransportpolicies` |
+
+`rbac.updatePolicyStatus=true` also grants `update` on
+`security.kubepqc.io` resource `pqctransportpolicies/status`. The policy
+CRD is a cluster-wide installation object. Use Helm's `--skip-crds` on
+installation when the CRD is managed separately or policy reporting is
+unnecessary.
+
+Kubernetes `list` exposes complete objects to the scanner, including Pod
+arguments and literal environment values. **Secret list access covers all
+Secret types and contents in the granted namespaces**, including database
+credentials there. The TLS and Opaque type selectors limit requests only.
+`scanner.includeOpaque` uses the existing Secret grant. ConfigMap access
+follows the full discovery scope, including any sensitive values stored
+there. The `scanner.secretNamespaces` setting applies only to Secrets.
+
+### Extended permissions
+
+`scanner.extendedInventory=true` adds these `list` grants. Namespaced
+resources follow the selected namespace or all namespaces. Cluster rows
+apply only with `rbac.clusterWide=true` and an empty `scanner.namespace`.
+
+| Scope | API group | Resources |
+| --- | --- | --- |
+| Namespaced | core | `replicationcontrollers`, `serviceaccounts` |
+| Namespaced | `apps` | `deployments`, `replicasets`, `daemonsets`, `statefulsets` |
+| Namespaced | `batch` | `jobs`, `cronjobs` |
+| Namespaced | `cert-manager.io` | `issuers`, `certificaterequests` |
+| Namespaced | `certificates.k8s.io` | `podcertificaterequests` |
+| Namespaced | `security.istio.io` | `peerauthentications` |
+| Namespaced | `networking.istio.io` | `destinationrules`, `gateways`, `envoyfilters` |
+| Namespaced | `policy.linkerd.io` | `servers`, `meshtlsauthentications` |
+| Namespaced | `gateway.networking.k8s.io` | `backendtlspolicies`, `httproutes` |
+| Namespaced | `gateway.envoyproxy.io` | `clienttrafficpolicies` |
+| Namespaced | `cilium.io` | `ciliumnetworkpolicies` |
+| Namespaced | `consul.hashicorp.com` | `servicedefaults` |
+| Cluster | core | `nodes`, `namespaces` |
+| Cluster | `certificates.k8s.io` | `certificatesigningrequests`, `clustertrustbundles` |
+| Cluster | `cert-manager.io` | `clusterissuers` |
+| Cluster | `spire.spiffe.io` | `clusterspiffeids`, `clusterfederatedtrustdomains` |
+| Cluster | `admissionregistration.k8s.io` | `validatingwebhookconfigurations`, `mutatingwebhookconfigurations` |
+| Cluster | `apiregistration.k8s.io` | `apiservices` |
+| Cluster | `networking.k8s.io` | `ingressclasses` |
+| Cluster | `gateway.networking.k8s.io` | `gatewayclasses` |
+| Cluster | `kuma.io` | `meshes` |
+
+### Optional file inputs
+
+Use separate existing persistent volume claims in the release namespace
+for node snapshots and reviewed artifacts. The scanner mounts both inputs
+read-only. Each requires cluster-wide discovery. File imports use the mounted volumes directly and require no extra API grants.
+
+- **Node snapshots** require extended inventory. Set
+  `nodeReports.existingClaim` to import snapshots. To collect them with
+  the Linux DaemonSet, also set `nodeReports.collect=true`. Use dedicated
+  ReadWriteMany storage writable by UID/GID 65532. The collector uses
+  read-only `hostPath` file mounts and has no API token. Verify every
+  selected path on each eligible node before rollout. See [node file
+  selection and placement](../../docs/node-files.md).
+- **Reviewed artifacts** use `scanner.artifactClaim`. Keep credentials and
+  private keys off the volume. A declared image digest can help correlate
+  a software bill of materials with a workload. Verify the binding
+  independently. See [artifact formats and limits](../../docs/supply.md).
 
 ## Optional PostgreSQL
 
@@ -135,7 +231,7 @@ rotation, backups and recovery.
 
 ## Dashboard and metrics
 
-Keep the dashboard private by using a local port-forward:
+Use a local port-forward to keep the dashboard private.
 
 ```sh
 test "$(kubectl config current-context)" = minikube || exit 1
@@ -150,7 +246,7 @@ Review all policies selecting these pods because ingress grants are additive.
 
 ## Links and support
 
-- Website: [kubepqc.com](https://www.kubepqc.com)
-- Source and issues: [github.com/jasperjumelet/kubepqc](https://github.com/jasperjumelet/kubepqc)
-- Support and bug reports: [GitHub Issues](https://github.com/jasperjumelet/kubepqc/issues)
-- Security reports: [GitHub Security Policy](https://github.com/jasperjumelet/kubepqc/security/policy)
+- [KubePQC website](https://www.kubepqc.com)
+- [Source code](https://github.com/jasperjumelet/kubepqc)
+- [Support and bug reports](https://github.com/jasperjumelet/kubepqc/issues)
+- [Security policy](https://github.com/jasperjumelet/kubepqc/security/policy)

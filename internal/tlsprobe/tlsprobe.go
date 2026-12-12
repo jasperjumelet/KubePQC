@@ -61,22 +61,43 @@ func Result(err error) *bool {
 	return &ok
 }
 
+// Sample records one successful TLS selection, never an exhaustive suite list.
+type Sample struct {
+	Offer       string `json:"offer"`
+	Version     string `json:"version"`
+	CipherSuite string `json:"cipherSuite"`
+	Group       string `json:"group,omitempty"`
+}
+
+func Selection(offer string, state tls.ConnectionState) Sample {
+	s := Sample{Offer: offer, Version: tls.VersionName(state.Version), CipherSuite: tls.CipherSuiteName(state.CipherSuite)}
+	if state.CurveID != 0 {
+		s.Group = state.CurveID.String()
+	}
+	return s
+}
+
 type Capabilities struct {
+	Samples                  []Sample
 	Hybrid, Classical, TLS12 *bool
 	HybridGroup              string
 }
 
 func Measure(ctx context.Context, address, name string, timeout time.Duration) Capabilities {
-	probe := func(version uint16, groups ...tls.CurveID) (tls.ConnectionState, *bool) {
+	var samples []Sample
+	probe := func(offer string, version uint16, groups ...tls.CurveID) (tls.ConnectionState, *bool) {
 		state, err := Inspect(ctx, address, name, timeout, version, version, groups)
+		if err == nil {
+			samples = append(samples, Selection(offer, state))
+		}
 		return state, Result(err)
 	}
-	state, hybrid := probe(tls.VersionTLS13, tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024)
+	state, hybrid := probe("Hybrid", tls.VersionTLS13, tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024)
 	group := HybridName(state.CurveID)
 	if hybrid != nil && *hybrid && group == "" {
 		hybrid = nil
 	}
-	_, classical := probe(tls.VersionTLS13, tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521)
-	_, tls12 := probe(tls.VersionTLS12)
-	return Capabilities{Hybrid: hybrid, Classical: classical, TLS12: tls12, HybridGroup: group}
+	_, classical := probe("Classical", tls.VersionTLS13, tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521)
+	_, tls12 := probe("TLS 1.2", tls.VersionTLS12)
+	return Capabilities{Samples: samples, Hybrid: hybrid, Classical: classical, TLS12: tls12, HybridGroup: group}
 }

@@ -54,6 +54,17 @@ func TestRealTLSHandshakes(t *testing.T) {
 			}
 			r := buildReport([]finding{f})
 			got := r.Findings[0]
+			if len(got.TLSSamples) == 0 || got.TLSSamples[0].Offer != "Default" || got.TLSSamples[0].CipherSuite != got.CipherSuite {
+				t.Fatal("missing initial selection")
+			}
+			if tc.name == "mixed" && len(got.TLSSamples) != 4 {
+				t.Fatal("missing successful TLS samples")
+			}
+			for _, s := range got.TLSSamples {
+				if s.Version == "" || s.CipherSuite == "" || tc.min == tls.VersionTLS13 && s.Version == "TLS 1.2" {
+					t.Fatal("invalid TLS selection")
+				}
+			}
 			if got.Classification != tc.want || got.PQC.Status != tc.status || r.Readiness.AssessedPaths != 1 {
 				t.Fatalf("got %s %s group=%s reasons=%v", got.Classification, got.PQC.Status, got.NegotiatedGroup, got.Reasons)
 			}

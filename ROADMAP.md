@@ -2,8 +2,8 @@
 
 The first stable release should let a platform engineer find a TLS owner’s
 workload, explain the evidence to that team and verify the outcome after a
-rollout. Expanding into host, cloud and identity scanners first would add new
-privileges and ambiguous findings before the Kubernetes workflow is reliable.
+rollout. Measure missing evidence per source and keep each additional permission
+independent. Inventory size cannot establish a migration outcome.
 
 ## What exists in 0.2.0-dev
 
@@ -16,6 +16,11 @@ privileges and ambiguous findings before the Kubernetes workflow is reliable.
 - A namespace-scoped chart by default. Cluster-wide discovery can be combined
   with TLS Secret inventory in a named subset of namespaces. Secret access,
   TCP endpoint inventory, policy status writes and durable storage are opt-in.
+
+- Opt-in control-plane, workload, mesh and PKI inventory, scoped Secret
+  and ConfigMap inspection, and a tokenless Linux collector for selected
+  public files. Reviewed application files and SBOMs can be associated
+  by declared image digest. Runtime operations and traffic are imports.
 
 The [Minikube verification](docs/review.md#minikube-findings) covers a local
 installation, upgrades, isolated history and restarts. A production release
@@ -30,6 +35,12 @@ still requires the checks below.
 | 3 | Constrain discovery | Test an egress policy with an explicit destination scope for Ingress DNS and managed EndpointSlices. Verify private metadata, unauthorized external names and untrusted slice addresses cannot be reached. Minimize Secret permissions per tenant. |
 | 4 | Bound resource use | Measure CPU, peak RSS, request volume, API throttling, scan duration and report size at 100, 1,000 and 10,000 paths with slow and failed targets. Enforce task, response and storage budgets and surface any truncation. |
 | 5 | Verify the supply chain | Test the exact linux/amd64 and linux/arm64 images. Publish checksums, image SBOM, dependency reports, signed images, immutable chart references and restore instructions. |
+
+Additional release tests must cover heterogeneous node pools, denied
+mounts, missing or forged snapshots, report volume isolation and rotation,
+and visibility of incomplete imports. Test primary and sidecar containers
+against known image digests, running versions and controlled TLS traffic.
+Keep unknowns visible when sources disagree or are absent.
 
 Any gap in those gates blocks a production-ready claim. In particular,
 count-based history retention alone cannot bound database disk usage.
@@ -65,8 +76,9 @@ count-based history retention alone cannot bound database disk usage.
 
 ## Deferred
 
-Separate proposals are required for host access, control-plane or node PKI,
-application dependency inspection, SSH, QUIC, service mesh traffic, KMS,
-identity, signing pipelines and admission enforcement. Each proposal must name
-an operator problem, the evidence available, permissions, data retained and a
-negative test. No composite “quantum-safe percentage” is planned.
+Direct runtime collection across every workload, automatic acquisition of
+private registry images, provider-specific disk encryption attestations,
+SSH negotiation, QUIC, signing pipelines and admission enforcement require
+separate designs and permission reviews. Each needs a bounded source, a
+retention policy, a negative test and a migration decision it can support.
+The score remains scoped to measured key exchange.

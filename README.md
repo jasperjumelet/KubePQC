@@ -51,10 +51,28 @@ an entire resource, production traffic or a FIPS 140-3 module. See the
   The scanner never stores raw certificates, key bytes or Secret data.
 - Gateway API v1 TLS/HTTPS listeners, cert-manager Certificates and Linkerd
   enrollment are configuration evidence. Optional EndpointSlice TCP checks
-  report open advertised ports. No node mounts, Pod exec or packet capture.
-- One active sample does not cover every load-balanced backend. This is a
-  TLS/PKI scanner. Cryptography inside arbitrary application code, images,
-  databases and node filesystems remains outside its visibility.
+  report open advertised ports. One Service sample can miss other replicas.
+
+## Extended inventory
+
+Enable `scanner.extendedInventory` in Helm or `--extended-inventory` with
+discovery. The [Minikube profile](examples/cluster-history.yaml) enables
+read-only API discovery. ConfigMap, Secret and host inputs are separate.
+
+| Console view | Evidence available | What still needs confirmation |
+| --- | --- | --- |
+| [Control plane](docs/control-plane.md) | Pod flags, API registrations, webhook CA bundles, API Service TLS handshakes | Hidden components, effective etcd disk encryption and other client paths |
+| [Nodes & OS](docs/node-files.md) | Node versions and optional local Linux snapshots with packages, SSH, kernel algorithms and public certificate details | Coverage per host, loaded libraries and provider selection |
+| [Workloads](docs/workloads.md) and [Images & SBOMs](docs/supply.md) | Pod and template containers, crypto settings, exact-digest links to reviewed image exports and reported operations | Contents of missing images and use outside the supplied observations |
+| [Network & mesh](docs/network.md) | Services, ingress, gateway and mesh settings, [traffic observations](docs/supply.md#traffic-samples) | Other routes, backends, trust and enforcement |
+| [Certificates & PKI](docs/pki-identity.md) | Certificate types, key sizes, signatures, issuers, expiry, CSRs and identity configuration | Actual trust, revocation and active credentials |
+
+**Check coverage first.** A scan can list every Pod while having no
+application usage samples. The dashboard counts Pod containers with supplied
+image evidence separately. The hybrid KEX score uses assessed TLS paths only.
+No Pod exec, packet capture or privileged container is required.
+For Linux host evidence, review the [collector profile](docs/node-files.md)
+and only choose public files present on the selected nodes.
 
 ## Build and preview
 

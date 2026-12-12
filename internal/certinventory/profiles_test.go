@@ -68,6 +68,9 @@ func TestMLKEMKeyIsIndependentOfVerifiedMLDSASignature(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if m.Classification != "pqc" || m.Chain[0].Classification != "pqc" || m.PublicKeyBits != 8*len(key) || m.Chain[0].PublicKeyBits != m.PublicKeyBits {
+				t.Fatal("missing ML-KEM public-key wire size or wrong algorithm composition")
+			}
 			if m.PublicKey.Name != name || m.PublicKey.Family != "ml-kem" || m.PublicKey.Recognition != Recognized ||
 				len(m.PublicKey.NISTStandards) != 1 || m.PublicKey.NISTStandards[0].ID != "FIPS-203" ||
 				m.Signature.Family != "ml-dsa" || m.SignatureVerification.Status != VerificationVerified ||

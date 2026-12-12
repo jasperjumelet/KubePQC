@@ -191,6 +191,17 @@ func printText(r report) {
 		for _, check := range f.PQC.Checks {
 			fmt.Printf("  %s  %s  %s (%s)\n", check.Algorithm, check.Status, check.Method, check.Location)
 		}
+		if v := f.Inventory; v != nil {
+			fmt.Printf("  %s (%s) %s\n", v.Domain, v.State, strings.Join(v.Algorithms, ", "))
+			var keys []string
+			for k := range v.Properties {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				fmt.Printf("  %s = %s\n", k, v.Properties[k])
+			}
+		}
 		for _, action := range f.PQC.Actions {
 			fmt.Printf("  - %s\n", action)
 		}

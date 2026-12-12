@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -63,6 +65,13 @@ func (d *dashboard) publish(ctx context.Context, r report) {
 // Keep existing history keys for scans with unrestricted Secret access.
 // Narrower scopes get bounded keys that cannot be Kubernetes namespaces.
 func (cfg dashboardConfig) historyNamespace() string {
+	if cfg.Extended || cfg.ConfigMaps || cfg.Opaque || cfg.Artifacts != "" || cfg.Nodes != "" || cfg.IncludePodEndpoints || len(cfg.Endpoints) > 0 {
+		// A narrower adapter set must not expose prior scopes through saved scans.
+		endpoints := slices.Clone(cfg.Endpoints)
+		slices.Sort(endpoints)
+		key, _ := json.Marshal([]any{cfg.Namespace, cfg.Scan.IncludeSecrets, cfg.SecretNamespaces, cfg.inventoryOptions, cfg.Discover, cfg.IncludePodEndpoints, endpoints, os.Getenv("KUBEPQC_INPUT_SCOPE")})
+		return fmt.Sprintf("inventory-v2=%x", sha256.Sum256(key))
+	}
 	if !cfg.Scan.IncludeSecrets {
 		return "no-secrets=" + cfg.Namespace
 	}

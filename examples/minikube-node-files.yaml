@@ -1,0 +1,25 @@
+# Additional values for the single-node Debian Minikube fixture only.
+# Requires the dedicated claim in minikube-node-claim.yaml. Check host paths first.
+nodeReports:
+  existingClaim: kubepqc-node-reports
+  collect: true
+  certificateLayout: minikube
+  files:
+    - proc-crypto
+    - dpkg-status
+    - ca-certificates.crt
+    - openssl.cnf
+    - sshd_config
+    - ssh_host_rsa_key.pub
+    - ssh_host_ecdsa_key.pub
+    - ssh_host_ed25519_key.pub
+    - cluster-ca.crt
+    - apiserver.crt
+    - apiserver-kubelet-client.crt
+    - apiserver-etcd-client.crt
+    - etcd-ca.crt
+    - etcd-server.crt
+    - etcd-peer.crt
+    - sa.pub
+  nodeSelector:
+    kubernetes.io/hostname: minikube

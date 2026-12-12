@@ -65,6 +65,20 @@ func assessPQC(f finding, now time.Time) pqcAssessment {
 	if f.Source == "tls-secret" || len(f.CertificateChain) > 0 || f.CertificateIncomplete {
 		a.certificates(f, now)
 	}
+	if item := f.Inventory; item != nil {
+		for _, action := range item.actions {
+			a.action(action)
+		}
+		for _, algorithm := range item.Algorithms {
+			if family := inventoryFamily(algorithm); family != "" {
+				method := "Inventory indicator"
+				if f.Resource.Kind == "runtime" || f.Resource.Kind == "flow" {
+					method = "Imported observation"
+				}
+				a.record(family, algorithm, method, item.Domain, "discovered")
+			}
+		}
+	}
 	return a
 }
 
@@ -139,6 +153,14 @@ func (a *pqcAssessment) certificates(f finding, now time.Time) {
 	}
 	for i, c := range f.CertificateChain {
 		where := fmt.Sprintf("Certificate %d", i+1)
+		if i > 0 {
+			if c.NotAfter != nil && c.NotAfter.Sub(now) < 30*24*time.Hour {
+				a.action("Review expired or soon-expiring issuer certificates")
+			}
+			if c.PublicKey.Name == "RSA" && c.PublicKeyBits > 0 && c.PublicKeyBits < 2048 {
+				a.action("Replace the short RSA issuer key")
+			}
+		}
 		if i == 0 {
 			where = "Leaf certificate"
 		}

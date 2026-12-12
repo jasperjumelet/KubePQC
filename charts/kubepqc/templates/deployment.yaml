@@ -13,6 +13,26 @@
 {{- if and $scanner.trustedCABundle $scanner.trustClusterCA -}}
 {{- fail "Choose one additional trust source, scanner.trustedCABundle or scanner.trustClusterCA" -}}
 {{- end -}}
+{{- $nodes := .Values.nodeReports.existingClaim -}}
+{{- if and $scanner.includeOpaque (not $scanner.includeSecrets) -}}
+{{- fail "Opaque discovery requires the explicit Secret inventory scope" -}}
+{{- end -}}
+{{- if and $nodes (not (and $cluster $scanner.extendedInventory)) -}}
+{{- fail "Node snapshots require cluster-wide extended inventory" -}}
+{{- end -}}
+{{- if ne (empty $scanner.sbomConfigMap) (empty $scanner.sbomDigests) -}}
+{{- fail "Specify sbomConfigMap and sbomDigests together" -}}
+{{- end -}}
+{{- if and $scanner.artifactClaim $scanner.sbomConfigMap -}}
+{{- fail "Select either artifactClaim or sbomConfigMap" -}}
+{{- end -}}
+{{- $imports := or $scanner.artifactClaim $scanner.sbomConfigMap -}}
+{{- if and $imports (not $cluster) -}}
+{{- fail "Independent artifact imports require cluster scope" -}}
+{{- end -}}
+{{- if and $nodes (eq $nodes $scanner.artifactClaim) -}}
+{{- fail "Keep node snapshots and artifacts on separate claims" -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -88,6 +108,22 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --serve
+            - --discover
+            {{- if $scanner.extendedInventory }}
+            - --extended-inventory
+            {{- end }}
+            {{- if $scanner.includeConfigMaps }}
+            - --include-configmaps
+            {{- end }}
+            {{- if $scanner.includeOpaque }}
+            - --include-opaque
+            {{- end }}
+            {{- if $nodes }}
+            - --node-reports=/reports
+            {{- end }}
+            {{- if $imports }}
+            - --artifact-dir=/artifacts
+            {{- end }}
             - --listen=:8080
             - --scan-interval={{ .Values.scanner.scanInterval }}
             - --timeout={{ .Values.scanner.timeout }}
@@ -110,9 +146,19 @@ spec:
             {{- else if .Values.scanner.trustClusterCA }}
             - --ca-file=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
             {{- end }}
+          {{- if or .Values.history.enabled .Values.nodeReports.collect }}
+          env:
+            {{- if .Values.nodeReports.collect }}
+            - name: KUBEPQC_NODE_FILES
+              value: {{ join "," .Values.nodeReports.files | quote }}
+            {{- end }}
+          {{- end }}
           {{- if .Values.history.enabled }}
           {{- $secret := required "history.existingSecret is required for persistent history" .Values.history.existingSecret }}
-          env:
+            {{- if or $imports $nodes }}
+            - name: KUBEPQC_INPUT_SCOPE
+              value: {{ list $scanner.artifactClaim $scanner.sbomConfigMap $scanner.sbomDigests $nodes .Values.nodeReports.files .Values.nodeReports.nodeSelector .Values.nodeReports.certificateLayout .Values.nodeReports.collect | toJson | sha256sum | quote }}
+            {{- end }}
             - name: KUBEPQC_HISTORY_SCOPE
               value: {{ default (printf "%s/%s" .Release.Namespace .Release.Name) .Values.history.scope | quote }}
             - name: KUBEPQC_HISTORY_LIMIT
@@ -147,14 +193,52 @@ spec:
             readOnlyRootFilesystem: true
             runAsNonRoot: true
             runAsUser: 65532
-          {{- if .Values.scanner.trustedCABundle }}
+          {{- if or $scanner.trustedCABundle $nodes $imports }}
           volumeMounts:
+            {{- if $nodes }}
+            - {name: reports, mountPath: /reports, readOnly: true}
+            {{- end }}
+            {{- range $scanner.sbomDigests }}
+            {{- $file := printf "sha256-%s.sbom.json" . }}
+            - name: sboms
+              mountPath: /artifacts/{{ $file }}
+              subPath: {{ $file }}
+              readOnly: true
+            {{- end }}
+            {{- if $scanner.artifactClaim }}
+            - {name: artifacts, mountPath: /artifacts, readOnly: true}
+            {{- end }}
+            {{- if $scanner.trustedCABundle }}
             - name: trusted-ca
               mountPath: /var/run/kubepqc
               readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if or .Values.scanner.trustedCABundle $bundled }}
+      {{- if or $scanner.trustedCABundle $bundled $nodes $imports }}
       volumes:
+        {{- if $nodes }}
+        - name: reports
+          persistentVolumeClaim:
+            claimName: {{ $nodes | quote }}
+            readOnly: true
+        {{- end }}
+        {{- if $scanner.sbomConfigMap }}
+        - name: sboms
+          configMap:
+            name: {{ $scanner.sbomConfigMap | quote }}
+            items:
+              {{- range $scanner.sbomDigests }}
+              {{- $file := printf "sha256-%s.sbom.json" . }}
+              - key: {{ $file }}
+                path: {{ $file }}
+              {{- end }}
+        {{- end }}
+        {{- if $scanner.artifactClaim }}
+        - name: artifacts
+          persistentVolumeClaim:
+            claimName: {{ $scanner.artifactClaim | quote }}
+            readOnly: true
+        {{- end }}
         {{- if $bundled }}
         - name: no-api-token
           emptyDir: {}

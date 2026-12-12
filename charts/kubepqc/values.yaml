@@ -18,6 +18,14 @@ scanner:
   clusterDomain: cluster.local
   # Listing Secrets can read ALL Secrets in scope, even with a TLS field selector.
   includeSecrets: false
+  extendedInventory: false
+  includeConfigMaps: false
+  includeOpaque: false
+  # Read-only, dedicated volume containing reviewed artifact exports.
+  artifactClaim: ""
+  # Alternative for small, reviewed SBOMs in one existing ConfigMap.
+  sbomConfigMap: ""
+  sbomDigests: []
   # With clusterWide discovery, prefer a list of existing namespaces.
   secretNamespaces: []
   allowClusterWideSecrets: false
@@ -31,6 +39,15 @@ scanner:
   trustedCABundle: ""
   # Trust the mounted Kubernetes CA on all TLS probes only if that is intended.
   trustClusterCA: false
+nodeReports:
+  # For distributed collection use a dedicated shared ReadWriteMany volume.
+  existingClaim: ""
+  collect: false
+  # Select only files known to exist on all selected Linux nodes.
+  files: [proc-crypto]
+  # Public certificate filenames only. kubeadm or minikube.
+  certificateLayout: kubeadm
+  nodeSelector: {}
 history:
   enabled: false
   # Bundled database requires keys password and postgres-password.

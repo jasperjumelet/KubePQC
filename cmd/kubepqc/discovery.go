@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jasperjumelet/kubepqc/internal/inventory"
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -24,6 +25,7 @@ import (
 )
 
 type dashboardConfig struct {
+	inventoryOptions
 	Kubeconfig, KubeContext, Namespace, Listen string
 	SecretNamespaces                           []string
 	Interval, Timeout                          time.Duration
@@ -53,8 +55,10 @@ func runScan(ctx context.Context, cfg dashboardConfig) report {
 			stats.Deduped += s.Deduped
 			stats.Issues = s.Issues
 			stats.Listed = s.Listed
+			stats.Unavailable = s.Unavailable
 		}
 	}
+	found = cfg.importReports(ctx, found, &stats)
 	r := buildReport(found)
 	r.Scan = stats
 	if cfg.Discover {
@@ -64,6 +68,11 @@ func runScan(ctx context.Context, cfg dashboardConfig) report {
 			SecretNamespaces: cfg.SecretNamespaces,
 		}
 	}
+	r.Scope.ExtendedInventory = cfg.Extended
+	r.Scope.IncludeConfigMaps = cfg.ConfigMaps
+	r.Scope.IncludeOpaque = cfg.Opaque
+	r.Scope.Imports = cfg.Artifacts != ""
+	r.Scope.NodeSnapshots = cfg.Nodes != ""
 	return r
 }
 
@@ -182,7 +191,7 @@ func pages[T any](ctx context.Context, opts metav1.ListOptions, list func(contex
 	}
 }
 
-func inventory(source, target, reason string) finding {
+func inventoryEntry(source, target, reason string) finding {
 	return finding{Target: target, Source: source, Classification: unknown, Severity: "info", Reasons: []string{reason}}
 }
 
@@ -193,6 +202,7 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 	var findings []finding
 	var tasks []scanTask
 	var issues []scanIssue
+	var unavailable []string
 	listed := map[string]int{}
 	recordIn := func(namespace, resource string, err error) {
 		if err == nil {
@@ -232,7 +242,7 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 		for _, ing := range p.Items {
 			probes := probeIngressTasks(ing, cfg.Timeout, cfg.Insecure, cfg.Scan)
 			if len(probes) == 0 {
-				findings = append(findings, inventory("ingress-inventory", "ingress/"+ing.Namespace+"/"+ing.Name, "No concrete hostname available for TLS inspection"))
+				findings = append(findings, inventoryEntry("ingress-inventory", "ingress/"+ing.Namespace+"/"+ing.Name, "No concrete hostname available for TLS inspection"))
 			}
 			tasks = append(tasks, probes...)
 		}
@@ -242,9 +252,12 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 	svcErr := pages(ctx, opts, client.CoreV1().Services(ns).List, func(p *corev1.ServiceList) string {
 		listed["services"] += len(p.Items)
 		for _, svc := range p.Items {
+			if cfg.Extended {
+				findings = appendRecords(findings, inventory.ServiceRecords(&svc))
+			}
 			probes := probeServiceTasks(svc, cfg.Timeout, cfg.Insecure, cfg.Scan)
 			if len(probes) == 0 {
-				findings = append(findings, inventory("service-inventory", "service/"+svc.Namespace+"/"+svc.Name, serviceSkipReason(svc)))
+				findings = append(findings, inventoryEntry("service-inventory", "service/"+svc.Namespace+"/"+svc.Name, serviceSkipReason(svc)))
 			}
 			tasks = append(tasks, probes...)
 		}
@@ -263,6 +276,10 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 	record("pods", pages(ctx, opts, client.CoreV1().Pods(ns).List, func(p *corev1.PodList) string {
 		listed["pods"] += len(p.Items)
 		for _, pod := range p.Items {
+			if cfg.Extended {
+				findings = appendRecords(findings, inventory.PodRecords(&pod))
+				findings = appendRecords(findings, inventory.ControlPlaneRecords(&pod))
+			}
 			for _, c := range pod.Spec.Containers {
 				if c.Name == "linkerd-proxy" {
 					findings = append(findings, finding{Target: "pod/" + pod.Namespace + "/" + pod.Name, Source: "service-mesh", Classification: meshObserved, Severity: "info", Reasons: []string{"Linkerd proxy observed. Route mTLS was not tested"}})
@@ -272,6 +289,7 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 		}
 		return p.GetContinue()
 	}))
+	findings = cfg.collectInventory(ctx, client, dyn, findings, listed, &unavailable, recordIn)
 	if dyn != nil {
 		gateways := dyn.Resource(schema.GroupVersionResource{Group: "gateway.networking.k8s.io", Version: "v1", Resource: "gateways"}).Namespace(ns)
 		gatewayErr := pages(ctx, opts, gateways.List, func(p *unstructured.UnstructuredList) string {
@@ -281,7 +299,9 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 			}
 			return p.GetContinue()
 		})
-		if !apierrors.IsNotFound(gatewayErr) {
+		if apierrors.IsNotFound(gatewayErr) {
+			unavailable = append(unavailable, "gateways.gateway.networking.k8s.io/v1")
+		} else {
 			record("gateways.gateway.networking.k8s.io", gatewayErr)
 		}
 		certs := dyn.Resource(schema.GroupVersionResource{Group: "cert-manager.io", Version: "v1", Resource: "certificates"}).Namespace(ns)
@@ -289,6 +309,14 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 			listed["certificates"] += len(p.Items)
 			for _, item := range p.Items {
 				ready := certificateReadyCondition(item.Object)
+				if cfg.Extended {
+					f := inventoryFinding(inventory.CertificateRecord(&item))
+					f.Classification = managedCertificate
+					f.ManagedReady = ready
+					f.Source = "cert-manager"
+					findings = append(findings, f)
+					continue
+				}
 				secret, _, _ := unstructured.NestedString(item.Object, "spec", "secretName")
 				reason := "cert-manager Certificate discovered"
 				if ready != "" {
@@ -301,17 +329,23 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 			}
 			return p.GetContinue()
 		})
-		if !apierrors.IsNotFound(err) {
+		if apierrors.IsNotFound(err) {
+			unavailable = append(unavailable, "certificates.cert-manager.io/v1")
+		} else {
 			record("certificates.cert-manager.io", err)
 		}
 	}
 	probed, stats := runScanTasks(ctx, cfg.Scan, tasks)
 	findings = append(findings, probed...)
+	if cfg.Extended {
+		linkControlPlaneServices(findings)
+	}
 	if cfg.Scan.UpdatePolicy && dyn != nil && ctx.Err() == nil {
 		record("pqctransportpolicies", reconcilePQCTransportPolicies(ctx, dyn, ns, findings, ingErr != nil || svcErr != nil || stats.Canceled > 0))
 	}
 	stats.Issues = issues
 	stats.Listed = listed
+	stats.Unavailable = unavailable
 	return findings, stats
 }
 

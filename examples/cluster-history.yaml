@@ -13,6 +13,9 @@ rbac:
   updatePolicyStatus: false
 scanner:
   namespace: ""
+  extendedInventory: true
+  includeConfigMaps: false
+  includeOpaque: false
   includeSecrets: false
   secretNamespaces: []
   includePodEndpoints: false

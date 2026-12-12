@@ -7,8 +7,10 @@ import (
 	"github.com/jasperjumelet/kubepqc/internal/assessment"
 	"github.com/jasperjumelet/kubepqc/internal/certinventory"
 	"github.com/jasperjumelet/kubepqc/internal/evidence"
+	"github.com/jasperjumelet/kubepqc/internal/inventory"
 	reportcontract "github.com/jasperjumelet/kubepqc/internal/report"
 	"github.com/jasperjumelet/kubepqc/internal/standards"
+	"github.com/jasperjumelet/kubepqc/internal/tlsprobe"
 )
 
 type classification string
@@ -23,19 +25,35 @@ const (
 	meshObserved       classification = "Mesh-Observed"
 )
 
+// inventoryDetails is additive. TLS fields retain their original semantics.
+type inventoryDetails struct {
+	Version      string                      `json:"version"`
+	Domain       string                      `json:"domain"`
+	Component    string                      `json:"component,omitempty"`
+	State        string                      `json:"state"`
+	Properties   map[string]string           `json:"properties,omitempty"`
+	Algorithms   []string                    `json:"algorithms,omitempty"`
+	Certificates []inventory.NodeCertificate `json:"certificates,omitempty"`
+	actions      []string
+}
+
 type finding struct {
-	Resource              evidence.Asset `json:"resource"`
-	PQC                   pqcAssessment  `json:"pqc"`
-	NegotiatedGroup       string         `json:"negotiatedGroup,omitempty"`
-	PureKEMProbeGroup     string         `json:"pureKemProbeGroup,omitempty"`
-	HybridProbeGroup      string         `json:"hybridProbeGroup,omitempty"`
-	CertificateIncomplete bool           `json:"certificateIncomplete,omitempty"`
-	ManagedReady          string         `json:"managedReady,omitempty"`
-	Target                string         `json:"target"`
-	Source                string         `json:"source"`
-	Classification        classification `json:"classification"`
-	TLSVersion            string         `json:"tlsVersion,omitempty"`
-	CipherSuite           string         `json:"cipherSuite,omitempty"`
+	TLSSamples                []tlsprobe.Sample `json:"tlsSamples,omitempty"`
+	CertificateType           string            `json:"certificateType,omitempty"`
+	CertificateClassification string            `json:"certificateClassification,omitempty"`
+	Inventory                 *inventoryDetails `json:"inventory,omitempty"`
+	Resource                  evidence.Asset    `json:"resource"`
+	PQC                       pqcAssessment     `json:"pqc"`
+	NegotiatedGroup           string            `json:"negotiatedGroup,omitempty"`
+	PureKEMProbeGroup         string            `json:"pureKemProbeGroup,omitempty"`
+	HybridProbeGroup          string            `json:"hybridProbeGroup,omitempty"`
+	CertificateIncomplete     bool              `json:"certificateIncomplete,omitempty"`
+	ManagedReady              string            `json:"managedReady,omitempty"`
+	Target                    string            `json:"target"`
+	Source                    string            `json:"source"`
+	Classification            classification    `json:"classification"`
+	TLSVersion                string            `json:"tlsVersion,omitempty"`
+	CipherSuite               string            `json:"cipherSuite,omitempty"`
 	// CertificateAlgorithm and CertificateBits are retained for report-schema
 	// compatibility. New consumers should use the independent public-key and
 	// signature inventory fields below.
@@ -82,6 +100,8 @@ type finding struct {
 // setCertificateInventory centralizes the report schema mapping so TLS probes
 // and TLS Secret inspection describe certificate algorithms identically.
 func (f *finding) setCertificateInventory(metadata certinventory.Metadata) {
+	f.CertificateType = metadata.CertificateType
+	f.CertificateClassification = metadata.Classification
 	f.CertificateAlgorithm = metadata.Signature.Name
 	f.CertificateBits = metadata.PublicKeyBits
 	f.CertificatePublicKeyAlgorithm = metadata.PublicKey.Name
@@ -120,6 +140,11 @@ type podPortSummary struct {
 }
 
 type scanScope struct {
+	ExtendedInventory   bool     `json:"extendedInventory,omitempty"`
+	IncludeConfigMaps   bool     `json:"includeConfigMaps,omitempty"`
+	IncludeOpaque       bool     `json:"includeOpaque,omitempty"`
+	Imports             bool     `json:"imports,omitempty"`
+	NodeSnapshots       bool     `json:"nodeSnapshots,omitempty"`
 	Namespace           string   `json:"namespace"`
 	IncludeSecrets      bool     `json:"includeSecrets"`
 	SecretNamespaces    []string `json:"secretNamespaces,omitempty"`
