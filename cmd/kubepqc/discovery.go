@@ -24,12 +24,15 @@ import (
 )
 
 type dashboardConfig struct {
-	Kubeconfig, KubeContext, Namespace, Listen string
-	SecretNamespaces                           []string
-	Interval, Timeout                          time.Duration
-	Scan                                       scanConfig
-	Insecure, IncludePodEndpoints, Discover    bool
-	Endpoints                                  endpointList
+	Workloads, SSHInventory, NodeInventory, MeshPolicies bool
+	BOMDir, NodeDir                                      string
+	ClusterCertificates                                  bool
+	Kubeconfig, KubeContext, Namespace, Listen           string
+	SecretNamespaces                                     []string
+	Interval, Timeout                                    time.Duration
+	Scan                                                 scanConfig
+	Insecure, IncludePodEndpoints, Discover              bool
+	Endpoints                                            endpointList
 }
 
 // Both the CLI and the server use the same scan pipeline. Nothing reads a
@@ -53,15 +56,23 @@ func runScan(ctx context.Context, cfg dashboardConfig) report {
 			stats.Deduped += s.Deduped
 			stats.Issues = s.Issues
 			stats.Listed = s.Listed
+			stats.CertificateGaps = s.CertificateGaps
+			stats.Unavailable = s.Unavailable
+			stats.workloads = s.workloads
+			stats.nodes = s.nodes
 		}
 	}
 	r := buildReport(found)
+	r.Workloads, r.Nodes = stats.workloads, stats.nodes
+	stats.workloads, stats.nodes = nil, nil
 	r.Scan = stats
 	if cfg.Discover {
 		r.Scope = scanScope{
+			Workloads: cfg.Workloads, MeshPolicies: cfg.MeshPolicies, SSHInventory: cfg.SSHInventory, BOMInventory: cfg.BOMDir != "",
+			NodeInventory: cfg.NodeInventory, NodeEvidence: cfg.NodeDir != "",
 			Namespace: cfg.Namespace, Kubernetes: true, ClusterDomain: cfg.Scan.ClusterDomain,
 			IncludeSecrets: cfg.Scan.IncludeSecrets, IncludePodEndpoints: cfg.IncludePodEndpoints,
-			SecretNamespaces: cfg.SecretNamespaces,
+			SecretNamespaces: cfg.SecretNamespaces, ClusterCertificates: cfg.ClusterCertificates,
 		}
 	}
 	return r
@@ -191,6 +202,8 @@ func inventory(source, target, reason string) finding {
 func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynamic.Interface, cfg dashboardConfig) ([]finding, scanStats) {
 	ns := cfg.Namespace
 	var findings []finding
+	refs := newCertificateRefs()
+	var unavailable []string
 	var tasks []scanTask
 	var issues []scanIssue
 	listed := map[string]int{}
@@ -230,6 +243,7 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 	ingErr := pages(ctx, opts, client.NetworkingV1().Ingresses(ns).List, func(p *networkingv1.IngressList) string {
 		listed["ingresses"] += len(p.Items)
 		for _, ing := range p.Items {
+			refs.addIngress(&ing)
 			probes := probeIngressTasks(ing, cfg.Timeout, cfg.Insecure, cfg.Scan)
 			if len(probes) == 0 {
 				findings = append(findings, inventory("ingress-inventory", "ingress/"+ing.Namespace+"/"+ing.Name, "No concrete hostname available for TLS inspection"))
@@ -239,9 +253,16 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 		return p.GetContinue()
 	})
 	record("ingresses", ingErr)
+	var collector *workloadCollector
+	if cfg.Workloads {
+		collector = newWorkloadCollector(cfg.SSHInventory)
+	}
 	svcErr := pages(ctx, opts, client.CoreV1().Services(ns).List, func(p *corev1.ServiceList) string {
 		listed["services"] += len(p.Items)
 		for _, svc := range p.Items {
+			if collector != nil {
+				collector.services.Add(&svc)
+			}
 			probes := probeServiceTasks(svc, cfg.Timeout, cfg.Insecure, cfg.Scan)
 			if len(probes) == 0 {
 				findings = append(findings, inventory("service-inventory", "service/"+svc.Namespace+"/"+svc.Name, serviceSkipReason(svc)))
@@ -260,9 +281,21 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 			return p.GetContinue()
 		}))
 	}
+	if collector != nil {
+		for _, f := range findings {
+			if f.Source == "tls-secret" {
+				a := kubernetesAsset("secret", f.Target)
+				collector.addTLSSecret(a.Namespace, a.Name)
+			}
+		}
+	}
 	record("pods", pages(ctx, opts, client.CoreV1().Pods(ns).List, func(p *corev1.PodList) string {
 		listed["pods"] += len(p.Items)
 		for _, pod := range p.Items {
+			refs.addPod(&pod)
+			if collector != nil {
+				collector.addPod(&pod)
+			}
 			for _, c := range pod.Spec.Containers {
 				if c.Name == "linkerd-proxy" {
 					findings = append(findings, finding{Target: "pod/" + pod.Namespace + "/" + pod.Name, Source: "service-mesh", Classification: meshObserved, Severity: "info", Reasons: []string{"Linkerd proxy observed. Route mTLS was not tested"}})
@@ -277,6 +310,7 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 		gatewayErr := pages(ctx, opts, gateways.List, func(p *unstructured.UnstructuredList) string {
 			listed["gateways"] += len(p.Items)
 			for _, item := range p.Items {
+				refs.addGateway(&item)
 				findings = append(findings, gatewayInventory(item)...)
 			}
 			return p.GetContinue()
@@ -288,8 +322,7 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 		err := pages(ctx, opts, certs.List, func(p *unstructured.UnstructuredList) string {
 			listed["certificates"] += len(p.Items)
 			for _, item := range p.Items {
-				ready := certificateReadyCondition(item.Object)
-				secret, _, _ := unstructured.NestedString(item.Object, "spec", "secretName")
+				secret, ready := refs.addCertificate(&item)
 				reason := "cert-manager Certificate discovered"
 				if ready != "" {
 					reason += "; Ready=" + ready
@@ -305,8 +338,35 @@ func discoverCluster(ctx context.Context, client kubernetes.Interface, dyn dynam
 			record("certificates.cert-manager.io", err)
 		}
 	}
+	if cfg.ClusterCertificates && ns == "" {
+		findings, unavailable = collectPublicPKI(ctx, dyn, findings, listed, record)
+	}
 	probed, stats := runScanTasks(ctx, cfg.Scan, tasks)
 	findings = append(findings, probed...)
+	if collector != nil {
+		containers := collector.finish(ctx, client, ns, listed, record)
+		stats.workloads = enrichWorkloads(containers, cfg, &issues)
+		stats.workloads.PodServices = collector.links
+		if collector.services.Truncated() {
+			issues = append(issues, scanIssue{"service selectors", "Some Pod to Service associations exceeded inventory limits", ns})
+		}
+		if cfg.MeshPolicies {
+			policies, absent := collectMesh(ctx, dyn, ns, listed, record)
+			stats.workloads.Policies = policies
+			unavailable = append(unavailable, absent...)
+		}
+	}
+	if cfg.NodeInventory && ns == "" {
+		stats.nodes = readNodes(ctx, client, cfg, listed, func(resource string, err error) {
+			if resource == "node evidence" && err != nil {
+				issues = append(issues, scanIssue{Resource: resource, Reason: "Node files were unreadable, invalid or exceeded the import limits"})
+				return
+			}
+			record(resource, err)
+		})
+	}
+	stats.Unavailable = unavailable
+	stats.CertificateGaps = linkCertificates(findings, refs, cfg, issues)
 	if cfg.Scan.UpdatePolicy && dyn != nil && ctx.Err() == nil {
 		record("pqctransportpolicies", reconcilePQCTransportPolicies(ctx, dyn, ns, findings, ingErr != nil || svcErr != nil || stats.Canceled > 0))
 	}
@@ -326,22 +386,6 @@ func serviceSkipReason(s corev1.Service) string {
 	default:
 		return "No TCP port marked for TLS. Annotate non-standard TLS ports with security.kubepqc.io/tls-ports"
 	}
-}
-
-func certificateReadyCondition(object map[string]interface{}) string {
-	conditions, _, _ := unstructured.NestedSlice(object, "status", "conditions")
-	for _, raw := range conditions {
-		condition, ok := raw.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		kind, _, _ := unstructured.NestedString(condition, "type")
-		status, _, _ := unstructured.NestedString(condition, "status")
-		if kind == "Ready" {
-			return status
-		}
-	}
-	return ""
 }
 
 func probeIngressTasks(ing networkingv1.Ingress, timeout time.Duration, insecure bool, cfg scanConfig) []scanTask {

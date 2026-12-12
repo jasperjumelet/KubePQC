@@ -24,18 +24,19 @@ const (
 )
 
 type finding struct {
-	Resource              evidence.Asset `json:"resource"`
-	PQC                   pqcAssessment  `json:"pqc"`
-	NegotiatedGroup       string         `json:"negotiatedGroup,omitempty"`
-	PureKEMProbeGroup     string         `json:"pureKemProbeGroup,omitempty"`
-	HybridProbeGroup      string         `json:"hybridProbeGroup,omitempty"`
-	CertificateIncomplete bool           `json:"certificateIncomplete,omitempty"`
-	ManagedReady          string         `json:"managedReady,omitempty"`
-	Target                string         `json:"target"`
-	Source                string         `json:"source"`
-	Classification        classification `json:"classification"`
-	TLSVersion            string         `json:"tlsVersion,omitempty"`
-	CipherSuite           string         `json:"cipherSuite,omitempty"`
+	CertificateUses       []certificateLink `json:"certificateUses,omitempty"`
+	Resource              evidence.Asset    `json:"resource"`
+	PQC                   pqcAssessment     `json:"pqc"`
+	NegotiatedGroup       string            `json:"negotiatedGroup,omitempty"`
+	PureKEMProbeGroup     string            `json:"pureKemProbeGroup,omitempty"`
+	HybridProbeGroup      string            `json:"hybridProbeGroup,omitempty"`
+	CertificateIncomplete bool              `json:"certificateIncomplete,omitempty"`
+	ManagedReady          string            `json:"managedReady,omitempty"`
+	Target                string            `json:"target"`
+	Source                string            `json:"source"`
+	Classification        classification    `json:"classification"`
+	TLSVersion            string            `json:"tlsVersion,omitempty"`
+	CipherSuite           string            `json:"cipherSuite,omitempty"`
 	// CertificateAlgorithm and CertificateBits are retained for report-schema
 	// compatibility. New consumers should use the independent public-key and
 	// signature inventory fields below.
@@ -120,6 +121,13 @@ type podPortSummary struct {
 }
 
 type scanScope struct {
+	MeshPolicies        bool     `json:"meshPolicies,omitempty"`
+	Workloads           bool     `json:"workloads,omitempty"`
+	SSHInventory        bool     `json:"sshInventory,omitempty"`
+	BOMInventory        bool     `json:"bomInventory,omitempty"`
+	NodeInventory       bool     `json:"nodeInventory,omitempty"`
+	NodeEvidence        bool     `json:"nodeEvidence,omitempty"`
+	ClusterCertificates bool     `json:"clusterCertificates,omitempty"`
 	Namespace           string   `json:"namespace"`
 	IncludeSecrets      bool     `json:"includeSecrets"`
 	SecretNamespaces    []string `json:"secretNamespaces,omitempty"`
@@ -133,6 +141,9 @@ type namespaceScore struct {
 	Readiness readiness `json:"readiness"`
 }
 type report struct {
+	Workloads          *workloadReview           `json:"workloads,omitempty"`
+	Nodes              *nodeReview               `json:"nodes,omitempty"`
+	CertificateReview  *certificateReview        `json:"certificateReview,omitempty"`
 	NamespaceReadiness map[string]namespaceScore `json:"namespaceReadiness"`
 	Scope              scanScope                 `json:"scope"`
 	AssessmentVersion  string                    `json:"assessmentVersion"`

@@ -1,0 +1,50 @@
+.cert-summary, .cert-summary div, .cert-coverage > div, .cert-results, .cert-priorities, .cert-priorities button {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+}
+.cert-summary, .cert-coverage, .cert-results { font-size: 13px; color: var(--secondary) }
+.cert-summary { padding: 16px 22px; gap: 8px }
+.cert-summary h2, .cert-summary b { color: var(--text); font-weight: 550 }
+.cert-summary div { margin-left: 12px; column-gap: 22px }
+.cert-summary button, .cert-results button:last-child { margin-left: auto }
+.cert-summary .attention, .cert-summary .attention b { color: var(--action) }
+.cert-priorities { border-bottom: 1px solid var(--line); padding: 0 16px; gap: 0 12px }
+.cert-priorities button {
+  font-size: 13px; font-weight: 500; color: var(--secondary); padding: 14px 6px;
+  border-bottom: 2px solid transparent; gap: 7px;
+}
+.cert-priorities b { font-size: 12px; font-weight: 500; padding: 0 7px; background: var(--hover); border-radius: 6px }
+.cert-priorities button:hover, .cert-priorities button[aria-pressed=true] { color: var(--blue); border-color: var(--blue) }
+.cert-priorities button[aria-pressed=true] b { background: var(--selection) }
+.cert-list .filters { margin: 18px 20px 14px }
+.cert-results { margin: 0 20px 14px; color: var(--muted) }
+.cert-list td { padding-top: 10px; padding-bottom: 10px }
+.cert-list td small { margin-top: 3px }
+.cert-list th:nth-child(4) { width: 23% }
+.cert-list th:nth-child(5) { width: 12% }
+.cert-list th:nth-child(2) { width: 19% }
+.cert-list th:first-child { width: 25% }
+.badge.due { background: var(--action-bg); color: var(--action) }
+.cert-coverage { padding: 0 4px; color: var(--muted) }
+.cert-coverage > div { gap: 4px 20px }
+.cert-coverage details { margin-top: 12px; overflow-wrap: anywhere }
+.cert-coverage summary { cursor: pointer; color: var(--action); font-weight: 550 }
+.cert-coverage ul { max-height: 260px; overflow: auto; padding-left: 20px; margin: 10px 0 }
+.cert-coverage li, .cert-coverage p { margin-top: 8px }
+.cert-location { border-top: 1px solid var(--line); margin-top: 16px }
+article code { font-size: 12px; line-height: 16px; display: block }
+@media (max-width: 860px) {
+  .cert-summary div { order: 2; width: 100%; margin: 0 }
+  .cert-priorities { column-gap: 6px }
+}
+@media (max-width: 660px) {
+  .cert-priorities { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 8px }
+  .cert-priorities button { padding: 9px 2px; justify-content: center; gap: 4px; font-size: 12px }
+  .cert-list .filters, .cert-results { margin: 14px 16px }
+  .cert-results { font-size: 12px }
+  .cert-results span { flex-basis: 100% }
+  .cert-list td { padding: 0 }
+  .cert-list td:nth-child(2) { grid-area: 2 / 1; padding-left: 28px }
+  .cert-list td:nth-child(3) { grid-area: 3 / 1; font-size: 12px }
+  .cert-list td:nth-child(4) { text-align: right; max-width: 116px }
+  .cert-list td:nth-child(5) { text-align: right; font-size: 12px }
+}

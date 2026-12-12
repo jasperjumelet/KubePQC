@@ -2,9 +2,10 @@
 
 <!-- release-version: 0.2.0-dev -->
 
-KubePQC inventories Kubernetes TLS endpoints and certificate material for
-platform engineers. It answers three questions per finding. Which algorithm
-was found? What was actually verified? What needs attention?
+KubePQC helps platform engineers plan post-quantum migration in Kubernetes.
+Start with TLS endpoints and certificates, then trace cryptographic
+dependencies to workloads and images. Each view distinguishes the evidence
+collected from the checks that still need to be done.
 
 **Development branch.** Build this checkout locally. Published 0.1.x images
 do not contain the React console, the new flags or the PostgreSQL history API.
@@ -38,6 +39,58 @@ can coexist with an expired certificate. A validated check never certifies
 an entire resource, production traffic or a FIPS 140-3 module. See the
 [evidence contract](docs/evidence-model.md) and [NIST boundaries](docs/nist-alignment.md).
 
+## Plan a certificate change
+
+Open **Certificate worklist** to see one row per certificate fingerprint,
+including intermediates and supplied roots. Start with expired or invalid
+certificates, check expiries within 30 days and plan replacements for
+classical keys and issuer signatures. The review is read-only.
+
+The namespace filter limits the locations shown. Priorities reflect the
+entire scan, so a shared CA can need attention because of evidence in another
+namespace. Clear the filter to investigate all locations. Export the filtered
+worklist as CSV to share the selected tasks with a team.
+
+Use **Certificate sources** to inspect individual findings. With TLS Secret
+inventory enabled, check which Pods mount a Secret and which Ingress,
+Gateway or cert-manager resources reference it. After rotation, compare
+the leaf fingerprint in the Secret with the one served for the same explicit
+Ingress host. A different leaf can indicate a pending reload or another TLS
+terminator. Confirm the result with the intended client. See the
+[certificate review guide](docs/certificate-review.md) for coverage gaps,
+key reuse, priority rules and the `certificates/v1` report index.
+
+## Trace a dependency and verify a rollout
+
+Start with `scanner.workloads=true` in the [Helm chart](charts/kubepqc/README.md).
+This adds read-only access to workload controllers in the selected scope.
+Secret access, mesh policies, SSH and node inventory are separate options.
+For CLI discovery, use `--workloads --include-secrets=false` with an explicit
+namespace. Add `--bom-dir` for local image inventory files. Unlike the
+chart, the CLI enables Secret inventory by default during discovery.
+
+1. Open **Workloads**. Compare controller templates with Pod containers,
+   including init containers and native sidecars. Check the image digest
+   and any declared TLS certificate mounts. Templates also cover workloads
+   scaled to zero.
+2. Use **Images** and **Libraries** to find builds that share a dependency.
+   Supply [CycloneDX image inventories](docs/bom-import.md) from your build
+   pipeline, or [scan a local image archive](docs/image-scan.md) offline.
+   Only matching image digests qualify. Confirm that the runtime and build
+   tool identify the same artifact. A tag alone cannot establish that match.
+3. Review **Service mesh** and **Nodes & SSH** where relevant. Proxy hints,
+   mTLS declarations, package lists and SSH settings describe potential use.
+   [Workload and node coverage](docs/workloads.md) explains the sources,
+   permissions and checks needed to confirm actual use.
+4. Open **CBOM** to trace component references. **Download CBOM** exports
+   the selected namespace scope in [CycloneDX 1.6 JSON](docs/cbom.md).
+   Text and component filters affect the table only. The export describes
+   the scan. Use a separate BOM per image for import.
+5. After rollout, use **Changes** to [compare scans](docs/changes.md).
+   Check for a new image digest, rotated key and the expected TLS behavior.
+   Without PostgreSQL the latest scan can use the previous in-memory result
+   until the scanner restarts. A missing observation cannot prove a fix.
+
 ## Scope
 
 - Services with likely TLS TCP ports and concrete Ingress hostnames receive
@@ -52,9 +105,11 @@ an entire resource, production traffic or a FIPS 140-3 module. See the
 - Gateway API v1 TLS/HTTPS listeners, cert-manager Certificates and Linkerd
   enrollment are configuration evidence. Optional EndpointSlice TCP checks
   report open advertised ports. No node mounts, Pod exec or packet capture.
-- One active sample does not cover every load-balanced backend. This is a
-  TLS/PKI scanner. Cryptography inside arbitrary application code, images,
-  databases and node filesystems remains outside its visibility.
+- One active sample does not cover every load-balanced backend. Optional
+  inventory adds selected configuration and dependency metadata. It makes
+  no SSH connections and does not pull images or inspect live host files.
+  Application-level cryptographic operations and database encryption can
+  remain unobserved. Inventory alone never changes the hybrid TLS score.
 
 ## Build and preview
 
@@ -76,9 +131,10 @@ in the scanner. To inspect an authorized local TLS service without accessing
 Kubernetes, use `bin/kubepqc --serve --endpoint localhost:8443`. The console
 binds to [127.0.0.1:8080](http://127.0.0.1:8080). Supply `--ca-file` for
 a private root. Do not pass passwords, raw IP addresses or URL paths.
-Without `--serve`, output is JSON or `--output text`. A partial Kubernetes
-scan still prints its report and exits nonzero. A negative finding alone does
-not cause a nonzero exit.
+Without `--serve`, output defaults to JSON. Use `--output cbom` for CycloneDX
+or `--output text` for a text summary. A partial Kubernetes scan still prints
+its report and exits nonzero. A negative finding alone does not cause a
+nonzero exit.
 
 ## Helm and PostgreSQL
 
@@ -102,6 +158,13 @@ in the cluster-wide profile. Kubernetes allows reading **all Secrets** in
 each selected namespace, even with a TLS-only selector. See the
 [chart permissions](charts/kubepqc/README.md#rbac) before enabling it.
 
+For cluster PKI inventory, set `scanner.clusterCertificates=true` with
+`rbac.clusterWide=true` and leave `scanner.namespace` empty. The chart adds
+cluster-wide `list` permissions on CSRs, ClusterTrustBundles, APIServices and
+admission webhook configurations. The scanner inspects issued certificates
+and configured CA bundles even with Secret inventory disabled. Deployment
+and client trust remain unconfirmed for these sources.
+
 The bundled PostgreSQL 17 StatefulSet uses a PVC and a restricted login.
 It is intended for isolated installations. Use a managed database with
 verified TLS for production. See [storage, retention and recovery](docs/storage.md).
@@ -114,6 +177,8 @@ History is opt-in. The default retention when enabled is 100 snapshots.
 | `GET /healthz` | Process liveness, independent of scan duration |
 | `GET /readyz` | First scan completed and configured database reachable |
 | `GET /api/report` | Latest snapshot, 503 before the first result |
+| `GET /api/previous` | Previous in-memory snapshot, 404 until a second scan completes |
+| `GET /api/cbom` | [CycloneDX export](docs/cbom.md) of the latest or a saved scan with optional namespace selection |
 | `GET /api/history`, `GET /api/history/{id}` | Recent snapshots and individual historical reports in this scope |
 | `GET /metrics` | Readiness, coverage, errors and persistence health |
 

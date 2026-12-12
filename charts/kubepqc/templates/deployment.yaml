@@ -10,6 +10,24 @@
 {{- if and $cluster $scanner.includeSecrets (empty $scanner.secretNamespaces) (not $scanner.allowClusterWideSecrets) -}}
 {{- fail "Set scanner.secretNamespaces or explicitly allow cluster-wide Secret reads. To disable Secret discovery, set scanner.includeSecrets=false." -}}
 {{- end -}}
+{{- if and $scanner.meshPolicies (not $scanner.workloads) -}}
+{{- fail "scanner.meshPolicies requires scanner.workloads" -}}
+{{- end -}}
+{{- if and $scanner.nodeInventory (not $cluster) -}}
+{{- fail "scanner.nodeInventory requires cluster-wide discovery" -}}
+{{- end -}}
+{{- if and $scanner.sshInventory (not (or $scanner.workloads $scanner.nodeInventory)) -}}
+{{- fail "scanner.sshInventory requires workloads or nodeInventory" -}}
+{{- end -}}
+{{- if and $scanner.bomConfigMap (not $scanner.workloads) -}}
+{{- fail "scanner.bomConfigMap requires scanner.workloads" -}}
+{{- end -}}
+{{- if and $scanner.nodeConfigMap (not $scanner.nodeInventory) -}}
+{{- fail "scanner.nodeConfigMap requires scanner.nodeInventory" -}}
+{{- end -}}
+{{- if and $scanner.clusterCertificates (not $cluster) -}}
+{{- fail "scanner.clusterCertificates requires cluster-wide discovery" -}}
+{{- end -}}
 {{- if and $scanner.trustedCABundle $scanner.trustClusterCA -}}
 {{- fail "Choose one additional trust source, scanner.trustedCABundle or scanner.trustClusterCA" -}}
 {{- end -}}
@@ -88,6 +106,27 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - --serve
+            {{- if $scanner.workloads }}
+            - --workloads
+            {{- end }}
+            {{- if $scanner.meshPolicies }}
+            - --mesh-policies
+            {{- end }}
+            {{- if $scanner.sshInventory }}
+            - --ssh-inventory
+            {{- end }}
+            {{- if $scanner.nodeInventory }}
+            - --node-inventory
+            {{- end }}
+            {{- if $scanner.bomConfigMap }}
+            - --bom-dir=/var/run/inventory/boms
+            {{- end }}
+            {{- if $scanner.nodeConfigMap }}
+            - --node-dir=/var/run/inventory/nodes
+            {{- end }}
+            {{- if $scanner.clusterCertificates }}
+            - --cluster-certificates
+            {{- end }}
             - --listen=:8080
             - --scan-interval={{ .Values.scanner.scanInterval }}
             - --timeout={{ .Values.scanner.timeout }}
@@ -147,14 +186,34 @@ spec:
             readOnlyRootFilesystem: true
             runAsNonRoot: true
             runAsUser: 65532
-          {{- if .Values.scanner.trustedCABundle }}
+          {{- if or $scanner.trustedCABundle $scanner.bomConfigMap $scanner.nodeConfigMap }}
           volumeMounts:
+            {{- if $scanner.bomConfigMap }}
+            - name: image-inventory
+              mountPath: /var/run/inventory/boms
+              readOnly: true
+            {{- end }}
+            {{- if $scanner.nodeConfigMap }}
+            - name: node-inventory
+              mountPath: /var/run/inventory/nodes
+              readOnly: true
+            {{- end }}
+            {{- if $scanner.trustedCABundle }}
             - name: trusted-ca
               mountPath: /var/run/kubepqc
               readOnly: true
+            {{- end }}
           {{- end }}
-      {{- if or .Values.scanner.trustedCABundle $bundled }}
+      {{- if or $scanner.trustedCABundle $bundled $scanner.bomConfigMap $scanner.nodeConfigMap }}
       volumes:
+        {{- with $scanner.bomConfigMap }}
+        - name: image-inventory
+          configMap: {name: {{ . | quote }}}
+        {{- end }}
+        {{- with $scanner.nodeConfigMap }}
+        - name: node-inventory
+          configMap: {name: {{ . | quote }}}
+        {{- end }}
         {{- if $bundled }}
         - name: no-api-token
           emptyDir: {}

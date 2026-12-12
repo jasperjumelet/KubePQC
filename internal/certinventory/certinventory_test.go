@@ -352,6 +352,10 @@ func TestInspectChainDERVerifiesSLHDSACertificateChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if metadata.PublicKeyBits != 8*len(encodedPublicKey) || metadata.Chain[0].PublicKeyBits != metadata.PublicKeyBits || metadata.Classification != "pqc" || metadata.Chain[1].Classification != "pqc" {
+		t.Fatal("missing SLH-DSA public-key wire size or wrong algorithm composition")
+	}
+	assertIDs(t, metadata.Chain[0], der)
 	if metadata.PublicKey.Name != "SLH-DSA-SHA2-128f" || metadata.Signature.Name != "SLH-DSA-SHA2-128f" || metadata.SignatureVerification.Status != VerificationVerified || len(metadata.Chain) != 2 || metadata.Chain[0].SignatureVerification.Status != VerificationVerified || metadata.Chain[1].SignatureVerification.Status != VerificationVerified {
 		t.Fatalf("metadata = %#v", metadata)
 	}

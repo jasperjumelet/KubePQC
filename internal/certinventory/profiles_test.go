@@ -68,6 +68,11 @@ func TestMLKEMKeyIsIndependentOfVerifiedMLDSASignature(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if m.Classification != "pqc" || m.Chain[0].Classification != "pqc" || m.PublicKeyBits != 8*len(key) || m.Chain[0].PublicKeyBits != m.PublicKeyBits {
+				t.Fatal("missing ML-KEM public-key wire size or wrong algorithm composition")
+			}
+			assertIDs(t, m.Chain[0], leaf)
+			assertIDs(t, m.Chain[1], issuer)
 			if m.PublicKey.Name != name || m.PublicKey.Family != "ml-kem" || m.PublicKey.Recognition != Recognized ||
 				len(m.PublicKey.NISTStandards) != 1 || m.PublicKey.NISTStandards[0].ID != "FIPS-203" ||
 				m.Signature.Family != "ml-dsa" || m.SignatureVerification.Status != VerificationVerified ||
@@ -87,7 +92,7 @@ func TestMLKEMKeyIsIndependentOfVerifiedMLDSASignature(t *testing.T) {
 			for _, bad := range [][]byte{key[1:], bytes.Repeat([]byte{0xff}, len(key))} {
 				malformed := signedCertificate(t, "leaf", "root", oid, bad, nil)
 				got, err := InspectChainDER([][]byte{malformed, issuer})
-				if err == nil || got.PublicKey.Name != name || got.SignatureVerification.Status == VerificationVerified {
+				if err == nil || got.PublicKey.Name != name || got.SignatureVerification.Status == VerificationVerified || got.Chain[0].SPKISHA256 != "" || got.Chain[0].Classification != "unknown" {
 					t.Fatalf("malformed %s key accepted", name)
 				}
 			}

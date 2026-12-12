@@ -1,9 +1,9 @@
 # KubePQC roadmap
 
-The first stable release should let a platform engineer find a TLS owner’s
-workload, explain the evidence to that team and verify the outcome after a
-rollout. Expanding into host, cloud and identity scanners first would add new
-privileges and ambiguous findings before the Kubernetes workflow is reliable.
+The first stable release should let a platform engineer trace cryptographic
+evidence to a workload, explain the next action to its owner and verify the
+outcome after a rollout. Keep deeper discovery optional so teams can start
+without access to nodes, Secrets or external systems.
 
 ## What exists in 0.2.0-dev
 
@@ -11,11 +11,31 @@ privileges and ambiguous findings before the Kubernetes workflow is reliable.
   for the selected group and restricted capability, and explicit coverage gaps.
 - ML-KEM key inventory and hybrid TLS observations. ML-DSA and SLH-DSA
   public-key and signature inventory with per-signature checks where possible.
-- A React console with per-namespace findings, follow-up actions, raw evidence,
+- A React console with per-namespace findings, follow-up actions, evidence details,
   scoped scores, JSON and optional PostgreSQL snapshots.
+- A read-only [certificate worklist](docs/certificate-review.md) with one
+  item per fingerprint, renewal and migration steps, shared-key checks and
+  filtered CSV export. Priorities span the scan. The namespace filter limits
+  visible locations. Open **Certificate sources** for individual findings.
+- Same-namespace TLS Secret references from Pod mounts, Ingress, Gateway and
+  cert-manager. An exact Ingress host can be checked against the observed
+  leaf on port 443. Other references establish configuration only.
+- Optional [workload inventory](docs/workloads.md) across templates and Pods,
+  including certificate mounts, image identity, mesh policy declarations
+  and SSH hints. Separate node inventory accepts reviewed package and SSH
+  settings alongside Kubernetes Node status.
+- [Offline image scanning](docs/image-scan.md) for selected Linux packages
+  and Go dependencies. [Image BOMs](docs/bom-import.md) join by exact
+  digest. The [CycloneDX export](docs/cbom.md) links components in the
+  selected namespace scope without exporting keys or raw certificates.
+- [Scan comparisons](docs/changes.md) for TLS behavior, certificate and
+  public key fingerprints, workload image identifiers and configuration
+  hints. Choose a saved baseline or use the previous in-memory result.
 - A namespace-scoped chart by default. Cluster-wide discovery can be combined
-  with TLS Secret inventory in a named subset of namespaces. Secret access,
-  TCP endpoint inventory, policy status writes and durable storage are opt-in.
+  with TLS Secret inventory in a named subset of namespaces. A separate
+  cluster PKI option includes issued CSRs, ClusterTrustBundles, APIService
+  and admission webhook CA bundles. Secret access, cluster PKI, TCP endpoint
+  inventory, policy status writes and durable storage are opt-in.
 
 The [Minikube verification](docs/review.md#minikube-findings) covers a local
 installation, upgrades, isolated history and restarts. A production release
@@ -34,17 +54,21 @@ still requires the checks below.
 Any gap in those gates blocks a production-ready claim. In particular,
 count-based history retention alone cannot bound database disk usage.
 
-## P1 — make a second scan useful
+## P1 — strengthen rollout verification
 
-1. **Regression view.** Match by cluster scope, API identity, port and SNI.
-   Compare two stored snapshots. Show newly expired signatures, lost hybrid
-   negotiation, new fallback and resolved issues. Never label a missing or
-   inaccessible namespace as fixed. Test delete/recreate and scope changes.
-2. **Trace the serving path.** Relate Ingress/Gateway listeners to Secrets,
-   issuers and backend Services. Show intended and actually served certificate
-   fingerprints separately. Require explicit ReferenceGrant checks before
-   following any cross-namespace reference. Add fixtures for rotation, mixed
-   chains, SNI, passthrough and missing intermediates.
+Teams running routine certificate renewals need to verify a rollout even
+before their issuers support post-quantum signatures. Prioritize checks that
+work across Kubernetes distributions and certificate providers.
+
+1. **Regression confidence.** Distinguish recreated resources from an
+   in-place rollout using Kubernetes UIDs. Extend the comparison to
+   dependency versions, mesh policies and node metadata. Test name reuse,
+   partial API access and changed input coverage before declaring a fix.
+2. **Trace the serving path.** Extend the existing Secret links to issuers
+   and backend Services. Compare configured Gateway certificates with observed
+   listener fingerprints. Require explicit ReferenceGrant checks before
+   following cross-namespace references. Test rotation, mixed chains, SNI,
+   passthrough and missing intermediates.
 3. **Per-backend confidence.** Distinguish a sampled Service from every ready
    replica. Provide bounded opt-in per-address TLS checks, explicit DNS/SNI
    assumptions and conflicting-result reporting. Test a rolling deployment
@@ -57,16 +81,19 @@ count-based history retention alone cannot bound database disk usage.
 
 - Add per-source budgets, jitter, staleness alerts and incremental watches only
   when measurements justify the additional RBAC and reconciliation complexity.
-- Add a versioned CycloneDX cryptography inventory and a redaction profile.
-  Validate round trips against fixtures before offering integrations.
+- Verify producer provenance for image BOMs and test exports with downstream
+  asset tools. Track how often runtime image IDs match build digests.
+  Evaluate support for additional package formats against coverage data.
 - Consider a separately authorized module-validation evidence source with
   provider, version, operating environment, validation identifier, provenance
   and expiry. Until then every module-validation state stays unknown.
 
 ## Deferred
 
-Separate proposals are required for host access, control-plane or node PKI,
-application dependency inspection, SSH, QUIC, service mesh traffic, KMS,
-identity, signing pipelines and admission enforcement. Each proposal must name
-an operator problem, the evidence available, permissions, data retained and a
-negative test. No composite “quantum-safe percentage” is planned.
+Separate proposals are required for host access, control-plane and node
+certificate files, vendor-specific PKI integrations, application runtime
+instrumentation, active SSH probes, QUIC, service mesh traffic capture,
+KMS, identity, signing pipelines and admission enforcement. Each proposal
+must name an operator problem, the evidence available, permissions, data
+retained and a negative test.
+No composite “quantum-safe percentage” is planned.

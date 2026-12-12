@@ -17,6 +17,13 @@
         "namespace": { "type": "string", "maxLength": 63, "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$" },
         "trustClusterCA": { "type": "boolean" },
         "clusterDomain": { "type": "string", "minLength": 1, "maxLength": 253 },
+        "meshPolicies": { "type": "boolean" },
+        "workloads": { "type": "boolean" },
+        "sshInventory": { "type": "boolean" },
+        "nodeInventory": { "type": "boolean" },
+        "bomConfigMap": { "type": "string", "maxLength": 253, "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
+        "nodeConfigMap": { "type": "string", "maxLength": 253, "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
+        "clusterCertificates": { "type": "boolean" },
         "includeSecrets": { "type": "boolean" },
         "allowClusterWideSecrets": { "type": "boolean" },
         "secretNamespaces": {

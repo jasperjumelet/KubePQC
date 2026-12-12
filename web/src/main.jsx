@@ -1,27 +1,33 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  ArrowDownToLine, BookOpen, Boxes, ChevronDown, ChevronLeft, ChevronRight,
-  CircleAlert, CircleCheck, CircleDashed, CircleHelp, FileKey, Fingerprint,
+  ArrowDownToLine, BookOpen, Boxes, ChevronDown, ChevronRight, ClipboardList,
+  Blocks, Clock3, FileCode, Cpu, CircleAlert, CircleCheck, CircleDashed, CircleHelp, FileKey, Fingerprint,
   Globe, History, Info, Layers, LayoutGrid, ListFilter, LockKeyhole, Menu, Moon,
   Network, RefreshCw, Search, Server, ShieldQuestion, Sun, TriangleAlert, X
 } from 'lucide-react'
 import { count, evidenceSummary, families, inView, kindName, labels, matches, namespaceCounts, normalize, plural, primaryCheck, secretCoverage, timestamp } from './inventory.js'
 import { EvidencePanel, Guide, ScanPanel } from './panels.jsx'
+import { Filter, IconButton, Pagination, pageSize } from './controls.jsx'
+import { certificateScope } from './certificates.js'
 import './styles.css'
+import { CertificateSummary, Worklist } from './worklist.jsx'
+import { WorkloadSummary, Workloads } from './workloads.jsx'
+import { workloadCounts, workloadData, workloadSummary } from './workloads.js'
+import { Changes } from './changes.jsx'
+import { Nodes } from './nodes.jsx'
+import { CBOM } from './cbom.jsx'
 
 const views = [
   ['all', 'Cluster overview', LayoutGrid], ['actions', 'Needs action', CircleAlert],
+  ['worklist', 'Certificate worklist', ClipboardList],
+  ['workloads', 'Workloads', Blocks], ['nodes', 'Nodes & SSH', Cpu],
+  ['changes', 'Changes', Clock3], ['cbom', 'CBOM', FileCode],
   ['tls', 'TLS endpoints', Network], ['edge', 'Edge & ingress', Globe],
-  ['internal', 'In-cluster TLS', Server], ['certs', 'Certificates', FileKey],
+  ['internal', 'In-cluster TLS', Server], ['certs', 'Certificate sources', FileKey],
   ['discovery', 'Other inventory', Boxes]
 ]
 const defaults = { kind: '', family: '', query: '', status: '', posture: '' }
-const pageSize = 25
-
-function IconButton({ label, icon: Icon, ...attrs }) {
-  return <button type="button" className="icon-btn" title={label} aria-label={label} {...attrs}><Icon /></button>
-}
 
 function useReport(scanId) {
   const [stamp, reload] = useState(0)
@@ -65,13 +71,19 @@ function useReport(scanId) {
   return { report: loaded?.scanId === scanId ? loaded.report : null, history, error, busy, reload: () => reload(n => n + 1) }
 }
 
-function Sidebar({ rows, scoped, names, view, setView, namespace, setNamespace, showGuide, close, standalone }) {
+function Sidebar({ rows, scoped, names, review, workloads, view, setView, namespace, setNamespace, showGuide, close, standalone }) {
   const [search, setSearch] = useState('')
+  const certs = view === 'worklist' && review
+  const workloadView = view === 'workloads'
+  const numbers = workloadView ? workloads : certs
+  const unit = workloadView ? 'workload' : certs ? 'unique certificate' : 'finding'
+  const total = numbers ? numbers.total : rows.length
+  const showCounts = !['changes','cbom','nodes'].includes(view)
   return <aside>
     <div className="brand"><img src="/kubepqc.png" alt="" />KubePQC<IconButton label="Close menu" icon={X} onClick={close} /></div>
     <nav aria-label="Inventory views">
       <h3>Inventory</h3>
-      {views.map(([key,label,Icon]) => <button key={key} aria-current={key === view ? 'page' : undefined}
+      {views.filter(([id]) => !standalone || !['nodes','workloads'].includes(id)).map(([key,label,Icon]) => <button key={key} aria-current={key === view ? 'page' : undefined}
         onClick={() => setView(key)} className={['internal','edge'].includes(key) ? 'sub' : ''}>
         <Icon />{standalone && key === 'all' ? 'Endpoint overview' : label}{key === 'actions' && <span className="number">{count(scoped.filter(row => row.actions.length).length)}</span>}
       </button>)}
@@ -79,11 +91,12 @@ function Sidebar({ rows, scoped, names, view, setView, namespace, setNamespace, 
     {!standalone && <nav aria-label="Namespace filter" className="namespaces">
       <h3>Namespaces <span>{names.filter(([ns]) => ns).length}</span></h3>
       {names.length > 10 && <label className="search"><Search /><input type="search" placeholder="Find namespace" aria-label="Find namespace" value={search} onChange={e => setSearch(e.target.value)} /></label>}
-      <button aria-pressed={namespace === null} onClick={() => setNamespace(null)}><Layers />All namespaces<span className="number">{count(rows.length)}</span></button>
-      <div className="name-list">{names.filter(([name]) => name.includes(search.toLowerCase())).map(([name,n]) =>
-        <button key={name} title={name || 'Unscoped'} aria-pressed={namespace === name} onClick={() => setNamespace(name)}>
-          <span className="ns-mark">#</span><span className="truncate">{name || 'Unscoped'}</span><span className="number">{count(n)}</span>
-        </button>)}</div>
+      <button title={showCounts ? plural(total, unit) : undefined} aria-pressed={namespace === null} onClick={() => setNamespace(null)}><Layers />All namespaces{showCounts && <span className="number">{count(total)}</span>}</button>
+      <div className="name-list">{names.filter(([name]) => name.includes(search.toLowerCase())).map(([name,findings]) => {
+        const n = numbers ? numbers.counts.get(name) || 0 : findings
+        return <button key={name} title={(name || 'Unscoped') + (showCounts ? ' · ' + plural(n, unit) : '')} aria-pressed={namespace === name} onClick={() => setNamespace(name)}>
+          <span className="ns-mark">#</span><span className="truncate">{name || 'Unscoped'}</span>{showCounts && <span className="number">{count(n)}</span>}
+        </button>})}</div>
     </nav>}
     <footer><button onClick={showGuide}><BookOpen />Evidence guide</button></footer>
   </aside>
@@ -129,16 +142,6 @@ function Overview({ rows, report, namespace, family, selectFamily, showGuide, sh
       <div className="metrics"><span>Hybrid required<b>{readiness?.hybridRequiredPaths ?? '—'}</b></span><span>Unassessed<b>{readiness?.unassessedPaths ?? '—'}</b></span></div>
     </section>
   </div>
-}
-
-function Filter({ label, value, change, options, icon: Icon }) {
-  return <label className={'filter' + (value ? ' selected' : '')}>
-    {Icon && <Icon />}<span className="truncate">{value ? options.find(([key]) => value === key)?.[1] : label}</span><ChevronDown />
-    <select aria-label={label} value={value} onChange={e => change(e.target.value)}>
-      <option value="">{label}</option>
-      {options.map(([key,text]) => <option key={key} value={key}>{text}</option>)}
-    </select>
-  </label>
 }
 
 function FindingRow({ row, family, open }) {
@@ -201,11 +204,7 @@ function Findings({ rows, filters, update, reset, view, open, page, setPage }) {
       <ShieldQuestion /><h2>{rows.length ? 'No matching findings' : 'No findings in this scope'}</h2>
       {hasFilters && <button className="clear" onClick={reset}>Clear filters</button>}
     </div>}
-    {last > 0 && <div className="pagination">
-      <span>{count(offset+1)}–{count(Math.min(offset+pageSize, matched.length))} of {count(matched.length)}</span>
-      <IconButton label="Previous page" icon={ChevronLeft} disabled={!active} onClick={() => setPage(active-1)} />
-      <IconButton label="Next page" icon={ChevronRight} disabled={active === last} onClick={() => setPage(active+1)} />
-    </div>}
+    <Pagination total={matched.length} active={active} setPage={setPage} />
   </section>
 }
 
@@ -246,7 +245,20 @@ function App() {
   const [menu,setMenu] = useState(false)
   const rows = useMemo(() => (report?.findings || []).map(normalize), [report])
   const scoped = useMemo(() => namespace === null ? rows : rows.filter(r => r.namespace === namespace), [rows, namespace])
-  const names = useMemo(() => namespaceCounts(rows), [rows])
+  const workloads = useMemo(() => workloadCounts(report?.workloads), [report])
+  const data = useMemo(() => {
+    if (!report) return null
+    if (view === 'all') return workloadSummary(report.workloads,namespace)
+    if (view === 'workloads') return workloadData(report,namespace)
+    return null
+  }, [report,namespace,view])
+  const names = useMemo(() => {
+    const names = new Map(namespaceCounts(rows, report?.scan?.certificateGaps))
+    for (const ns of workloads.counts.keys()) if (!names.has(ns)) names.set(ns,0)
+    if (report?.nodes?.items?.length && !names.has('')) names.set('',0)
+    return Array.from(names).sort(([a],[b]) => a.localeCompare(b))
+  }, [rows, report, workloads])
+  const review = useMemo(() => certificateScope(report, rows, namespace), [report, rows, namespace])
   const visible = useMemo(() => scoped.filter(row => inView(row,view)), [scoped,view])
   const resources = useMemo(() => new Set(visible.map(r => [r.kind,r.namespace,r.name].join('/'))).size, [visible])
   const standalone = report?.scope?.kubernetes === false
@@ -263,7 +275,7 @@ function App() {
     try { localStorage.setItem('theme', !dark ? 'dark' : 'light') } catch {}
   }
   return <div className={'shell' + (menu ? ' open' : '')} data-theme={dark ? 'dark' : 'light'} onKeyDown={e => { if (e.key === 'Escape') setMenu(false) }}>
-    <Sidebar rows={rows} scoped={scoped} names={names} standalone={standalone} view={view} setView={v => { setView(v); reset(); setMenu(false) }} namespace={namespace}
+    <Sidebar rows={rows} review={review} workloads={workloads} scoped={scoped} names={names} standalone={standalone} view={view} setView={v => { setView(v); reset(); setMenu(false) }} namespace={namespace}
       setNamespace={chooseNamespace} showGuide={showGuide} close={() => setMenu(false)}/>
     {menu && <button className="scrim" aria-label="Dismiss navigation" onClick={() => setMenu(false)} />}
     <main>
@@ -286,7 +298,12 @@ function App() {
       <div className="content">
         <div className="heading">
           <div><h1>{standalone && view === 'all' ? 'Endpoint overview' : views.find(([key]) => key === view)[1]}</h1>
-            {report && <p>{plural(resources,'resource')} <span>·</span> {plural(visible.length,'finding')} {coverage && <><span>·</span> {coverage} </>}<span>·</span> <button className="text-link" onClick={showScan}>Scan details</button></p>}
+            {report && <p>{view === 'workloads' ? <>{plural(data.workloads.length,'workload')} · {plural(data.pods,'Pod')} · {plural(data.images.length,'image ID')}</>
+              : view === 'changes' ? 'Compare scan evidence'
+              : view === 'nodes' ? 'Node status and declared SSH settings'
+              : view === 'cbom' ? 'Cryptography bill of materials'
+              : view === 'worklist' ? review ? <>{plural(review.items.length, 'unique certificate')} <span>·</span> {plural(review.observations, 'observation')}</> : 'Review unavailable'
+              : <>{plural(resources,'resource')} <span>·</span> {plural(visible.length,'finding')}</>} {coverage && !['nodes','changes','cbom','workloads'].includes(view) && <><span>·</span> {coverage} </>}<span>·</span> <button className="text-link" onClick={showScan}>Scan details</button></p>}
           </div>
           <button className="primary" onClick={() => download(report)} disabled={!report} title="Download complete scan, including filtered-out findings"><ArrowDownToLine />Export JSON</button>
         </div>
@@ -297,7 +314,14 @@ function App() {
         {!report && !error && <p role="status">Loading report…</p>}
         {report && <>
           {view === 'all' && <Overview rows={scoped} report={report} namespace={namespace} family={filters.family} selectFamily={v => update('family',v)} showGuide={showGuide} showScan={showScan}/>}
-          <Findings rows={scoped} filters={filters} update={update} reset={reset} view={view} open={setPanel} page={page} setPage={setPage}/>
+          {view === 'all' && review && <CertificateSummary review={review} open={() => {setView('worklist'); reset()}}/>}
+          {view === 'all' && report.workloads && <WorkloadSummary data={data} open={()=>{setView('workloads');reset()}}/>}
+          {view === 'workloads' ? <Workloads data={data} report={report}/>
+            : view === 'nodes' ? <Nodes report={report} namespace={namespace}/>
+            : view === 'changes' ? <Changes report={report} namespace={namespace} history={history} scanId={scanId}/>
+            : view === 'cbom' ? <CBOM report={report} namespace={namespace} scanId={scanId}/>
+            : view === 'worklist' ? <Worklist review={review} report={report} page={page} setPage={setPage} showScan={showScan}/>
+            : <Findings rows={scoped} filters={filters} update={update} reset={reset} view={view} open={setPanel} page={page} setPage={setPage}/>}
         </>}
       </div>
     </main>

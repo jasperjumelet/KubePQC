@@ -1,0 +1,10 @@
+.node-list .node-note { margin: 0 20px 16px; font-size: 13px; color: var(--secondary) }
+.node-scope { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--muted) }
+.node-scope:empty { display: none }
+.node-alg { display: block; margin: 4px 0 8px; overflow-wrap: anywhere }
+.node-list td small { margin-top: 3px }
+.node-list td { min-width: 0 }
+@media (max-width: 660px) {
+  .node-list .node-note { margin: 0 16px 14px }
+  .node-list td:nth-child(5) { font-size: 12px }
+}

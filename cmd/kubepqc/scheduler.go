@@ -40,12 +40,16 @@ type scanIssue struct {
 }
 
 type scanStats struct {
-	Issues    []scanIssue    `json:"issues,omitempty"`
-	Listed    map[string]int `json:"listed,omitempty"`
-	Scheduled int            `json:"scheduled"`
-	Completed int            `json:"completed"`
-	Deduped   int            `json:"deduped"`
-	Canceled  int            `json:"canceled"`
+	workloads       *workloadReview
+	nodes           *nodeReview
+	CertificateGaps []certificateGap `json:"certificateGaps,omitempty"`
+	Unavailable     []string         `json:"unavailable,omitempty"`
+	Issues          []scanIssue      `json:"issues,omitempty"`
+	Listed          map[string]int   `json:"listed,omitempty"`
+	Scheduled       int              `json:"scheduled"`
+	Completed       int              `json:"completed"`
+	Deduped         int              `json:"deduped"`
+	Canceled        int              `json:"canceled"`
 }
 
 // runScanTasks bounds active network work, stops queuing work after

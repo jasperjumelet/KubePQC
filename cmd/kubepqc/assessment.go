@@ -115,6 +115,25 @@ func (a *pqcAssessment) transport(f finding) {
 	}
 }
 
+func (a *pqcAssessment) certificateLifetime(f finding, now time.Time) {
+	// A CSR can outlive the deployment that requested the certificate.
+	// Evaluate any configured or served copies at their own locations.
+	if f.Resource.Kind == "certificatesigningrequest" {
+		a.action("Confirm whether the certificate issued for this CSR is deployed")
+		return
+	}
+	if f.CertificateNotBefore != nil && now.Before(*f.CertificateNotBefore) {
+		a.action("Check certificate start time and clock synchronization")
+	}
+	if f.CertificateExpiresAt != nil {
+		if !now.Before(*f.CertificateExpiresAt) {
+			a.action("Replace the expired certificate")
+		} else if f.CertificateExpiresAt.Sub(now) <= 30*24*time.Hour {
+			a.action("Schedule renewal within 30 days")
+		}
+	}
+}
+
 func (a *pqcAssessment) certificates(f finding, now time.Time) {
 	if f.CertificateIncomplete || len(f.CertificateChain) == 0 {
 		if len(a.Checks) == 0 {
@@ -124,22 +143,15 @@ func (a *pqcAssessment) certificates(f finding, now time.Time) {
 	} else if a.Status == "inventory-only" {
 		a.Status = "not-observed"
 	}
-	if f.CertificateNotBefore != nil && now.Before(*f.CertificateNotBefore) {
-		a.action("Check certificate start time and clock synchronization")
-	}
-	if f.CertificateExpiresAt != nil {
-		if !now.Before(*f.CertificateExpiresAt) {
-			a.action("Replace the expired certificate")
-		} else if f.CertificateExpiresAt.Sub(now) < 30*24*time.Hour {
-			a.action("Schedule renewal within 30 days")
-		}
-	}
+	a.certificateLifetime(f, now)
 	if f.CertificatePublicKeyAlgorithm == "RSA" && f.CertificateBits > 0 && f.CertificateBits < 2048 {
 		a.action("Replace the short RSA key")
 	}
 	for i, c := range f.CertificateChain {
 		where := fmt.Sprintf("Certificate %d", i+1)
-		if i == 0 {
+		if c.CertificateType == "ca" {
+			where = fmt.Sprintf("CA certificate %d", i+1)
+		} else if i == 0 {
 			where = "Leaf certificate"
 		}
 		a.record(c.PublicKey.Family, c.PublicKey.Name, "Public key identifier", where, "discovered")
@@ -170,7 +182,28 @@ func (a *pqcAssessment) certificates(f finding, now time.Time) {
 		}
 		a.record(c.Signature.Family, c.Signature.Name, method, where, status)
 	}
-	if f.Source == "tls-secret" && len(a.Checks) > 0 {
+	if f.Source != "tls-secret" {
+		return
+	}
+	for _, u := range f.CertificateUses {
+		switch u.Kind {
+		case "ingress":
+			if u.Served == "different" {
+				a.action("Ingress served a different certificate. Check SNI, TLS termination and controller reload")
+			}
+		case "certificate":
+			if u.expiryDiffers(f.CertificateExpiresAt) {
+				a.action("Recheck differing cert-manager and TLS Secret expiry dates after issuance")
+			}
+			if u.Ready == "False" {
+				a.action("Inspect cert-manager Ready conditions and the target Secret")
+			}
+			if u.RenewalTime != nil && !u.RenewalTime.After(now) {
+				a.action("Check whether the scheduled cert-manager renewal completed")
+			}
+		}
+	}
+	if len(a.Checks) > 0 {
 		a.action("Validate the served chain and hostname at the consuming TLS endpoint")
 	}
 }

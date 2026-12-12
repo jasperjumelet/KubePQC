@@ -32,6 +32,7 @@ func buildReport(findings []finding) report {
 	r.AssessmentVersion = "tls-pki/v2"
 	r.NISTCatalogVersion = standards.CatalogVersion
 	r.Findings = findings
+	r.CertificateReview = reviewCertificates(findings, generatedAt)
 	seenPods := make(map[string]struct{})
 	for _, f := range findings {
 		switch f.Classification {
@@ -164,6 +165,12 @@ func hasConclusiveKEXEvidence(f finding) bool {
 }
 
 func printText(r report) {
+	if r.Workloads != nil {
+		fmt.Printf("Container records: %d, matching image inventories: %d\n", len(r.Workloads.Containers), len(r.Workloads.Images))
+	}
+	if r.Nodes != nil {
+		fmt.Printf("Node inventory: %d nodes\n", len(r.Nodes.Items))
+	}
 	for _, issue := range r.Scan.Issues {
 		resource := issue.Resource
 		if issue.Namespace != "" {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
@@ -151,24 +152,11 @@ func firstCertificateDER(raw []byte) ([]byte, error) {
 }
 
 func certificateDERs(raw []byte) ([][]byte, error) {
-	var certificates [][]byte
-	for {
-		block, rest := pem.Decode(raw)
-		if block == nil {
-			break
-		}
-		raw = rest
-		if block.Type != "CERTIFICATE" {
-			continue
-		}
-		if len(certificates) >= certinventory.MaxChainCertificates || len(block.Bytes) > certinventory.MaxCertificateBytes {
-			return nil, fmt.Errorf("certificate inventory limit exceeded")
-		}
-		certificates = append(certificates, block.Bytes)
+	if data := bytes.TrimSpace(raw); bytes.HasPrefix(data, []byte("-----BEGIN ")) {
+		return decodeSecretPEM(data)
 	}
-	if len(certificates) > 0 {
-		return certificates, nil
-	}
+	// Preserve every byte of a single DER object, including a final byte
+	// that happens to be ASCII whitespace.
 	if len(raw) == 0 {
 		return nil, fmt.Errorf("no certificates")
 	}
@@ -183,6 +171,31 @@ func certificateDERs(raw []byte) ([][]byte, error) {
 		return nil, fmt.Errorf("first certificate is not an ASN.1 sequence")
 	}
 	return [][]byte{certificate.FullBytes}, nil
+}
+
+// pem.Decode searches for the next valid block. Reject any skipped content
+// so that a damaged leaf cannot promote its issuer to the Ingress comparison.
+func decodeSecretPEM(data []byte) ([][]byte, error) {
+	var certificates [][]byte
+	for len(data) > 0 {
+		if len(certificates) >= certinventory.MaxChainCertificates {
+			return nil, fmt.Errorf("certificate inventory limit exceeded")
+		}
+		if !bytes.HasPrefix(data, []byte("-----BEGIN CERTIFICATE-----")) {
+			return nil, fmt.Errorf("unexpected data in certificate chain")
+		}
+		block, rest := pem.Decode(data)
+		consumed := data[:len(data)-len(rest)]
+		if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(block.Bytes) == 0 || bytes.Count(consumed, []byte("-----BEGIN ")) != 1 {
+			return nil, fmt.Errorf("invalid certificate block")
+		}
+		if len(block.Bytes) > certinventory.MaxCertificateBytes {
+			return nil, fmt.Errorf("certificate inventory limit exceeded")
+		}
+		certificates = append(certificates, block.Bytes)
+		data = bytes.TrimSpace(rest)
+	}
+	return certificates, nil
 }
 
 func evaluateCertificate(cert *x509.Certificate, bits int) (classification, string, []string) {

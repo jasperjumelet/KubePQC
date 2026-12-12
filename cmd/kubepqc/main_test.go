@@ -274,7 +274,7 @@ func TestCertificateReadyCondition(t *testing.T) {
 		map[string]interface{}{"type": "Issuing", "status": "False"},
 		map[string]interface{}{"type": "Ready", "status": "True"},
 	}}}
-	if got := certificateReadyCondition(object); got != "True" {
+	if _, got := newCertificateRefs().addCertificate(&unstructured.Unstructured{Object: object}); got != "True" {
 		t.Fatalf("got %q", got)
 	}
 }

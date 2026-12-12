@@ -39,6 +39,38 @@ rules:
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["gateways"]
     verbs: ["list"]
+  {{- if and .Values.scanner.clusterCertificates (empty $namespace) }}
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests", "clustertrustbundles"]
+    verbs: ["list"]
+  - apiGroups: ["apiregistration.k8s.io"]
+    resources: ["apiservices"]
+    verbs: ["list"]
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["validatingwebhookconfigurations", "mutatingwebhookconfigurations"]
+    verbs: ["list"]
+  {{- end }}
+  {{- if .Values.scanner.meshPolicies }}
+  - apiGroups: ["security.istio.io"]
+    resources: ["peerauthentications"]
+    verbs: ["list"]
+  - apiGroups: ["policy.linkerd.io"]
+    resources: ["meshtlsauthentications"]
+    verbs: ["list"]
+  {{- end }}
+  {{- if .Values.scanner.workloads }}
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "daemonsets", "statefulsets"]
+    verbs: ["list"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
+    verbs: ["list"]
+  {{- end }}
+  {{- if and .Values.scanner.nodeInventory (empty $namespace) }}
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["list"]
+  {{- end }}
   {{- if .Values.scanner.includePodEndpoints }}
   - apiGroups: ["discovery.k8s.io"]
     resources: ["endpointslices"]

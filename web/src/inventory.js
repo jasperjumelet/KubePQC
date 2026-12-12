@@ -6,7 +6,13 @@ export const labels = {
 export const count = n => n.toLocaleString('en-US')
 export const plural = (n, term) => count(n) + ' ' + term + (n === 1 ? '' : 's')
 export const title = text => text ? text[0].toUpperCase() + text.slice(1) : 'Unknown'
-export const kindName = kind => kind === 'endpointslice' ? 'EndpointSlice' : title(kind)
+const kinds = {
+  deployment:'Deployment', replicaset:'ReplicaSet', statefulset:'StatefulSet', daemonset:'DaemonSet', cronjob:'CronJob',
+  endpointslice: 'EndpointSlice', certificatesigningrequest: 'CertificateSigningRequest',
+  clustertrustbundle: 'ClusterTrustBundle', apiservice: 'APIService',
+  mutatingwebhookconfiguration: 'MutatingWebhookConfiguration', validatingwebhookconfiguration: 'ValidatingWebhookConfiguration'
+}
+export const kindName = kind => Object.hasOwn(kinds, kind) ? kinds[kind] : title(kind)
 export const timestamp = value => new Date(value).toLocaleString('en-GB', {
   day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit'
 })
@@ -19,7 +25,7 @@ export function normalize(finding) {
   const source = finding.source || ''
   const area = source.startsWith('ingress/') || source === 'explicit-endpoint' ? 'edge'
     : source.startsWith('service/') ? 'internal'
-    : ['tls-secret', 'cert-manager'].includes(source) ? 'certs'
+    : ['tls-secret', 'cert-manager', 'cluster-pki'].includes(source) ? 'certs'
     : source === 'service-mesh' || source.startsWith('pod/') || source.startsWith('endpointslice/') ? 'discovery'
     : ['service-inventory', 'ingress-inventory', 'gateway'].includes(source) ? 'discovery' : 'other'
   const search = [kind, name, namespace, source, finding.target, finding.classification,
@@ -28,6 +34,8 @@ export function normalize(finding) {
     finding.certificateChainAssessment?.trustValidation, finding.errorCategory, labels[status],
     finding.certificateIssuer, finding.certificateSignatureAlgorithm, finding.certificatePublicKeyAlgorithm,
     ...(finding.reasons || []), ...actions, ...checks.flatMap(c => [c.family, c.algorithm, c.method, c.location]),
+    ...(finding.certificateChain || []).flatMap(c => [c.fingerprint, c.spkiSha256, c.classification, c.issuer, c.publicKey?.name, c.signature?.name]),
+    ...(finding.certificateUses || []).flatMap(u => [u.kind, u.name, u.host, u.servedFingerprint]),
     ...(finding.openPorts || [])].join(' ').toLowerCase()
   return { finding, namespace, kind, name: name || finding.target, status, checks, actions, area, search }
 }
@@ -69,8 +77,8 @@ export function evidenceSummary(rows) {
   })
 }
 
-export function namespaceCounts(rows) {
-  const result = new Map()
+export function namespaceCounts(rows, gaps = []) {
+  const result = new Map(gaps.map(gap => [gap.namespace, 0]))
   for (const {namespace} of rows) result.set(namespace, (result.get(namespace) || 0) + 1)
   return Array.from(result).sort(([a],[b]) => a.localeCompare(b))
 }

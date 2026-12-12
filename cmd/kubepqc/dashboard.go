@@ -22,9 +22,10 @@ import (
 var assets embed.FS
 
 type snapshot struct {
-	report  report
-	payload []byte
-	saved   bool
+	report   report
+	payload  []byte
+	saved    bool
+	previous []byte
 }
 
 type archive interface {
@@ -49,6 +50,10 @@ func (d *dashboard) publish(ctx context.Context, r report) {
 		return
 	}
 	s := &snapshot{report: r, payload: data, saved: true}
+	// Retain only the preceding encoded snapshot, never a linked list.
+	if last := d.latest.Load(); last != nil {
+		s.previous = last.payload
+	}
 	if d.store != nil {
 		s.saved = d.store.Save(ctx, data) == nil
 		if !s.saved {
@@ -63,6 +68,15 @@ func (d *dashboard) publish(ctx context.Context, r report) {
 // Keep existing history keys for scans with unrestricted Secret access.
 // Narrower scopes get bounded keys that cannot be Kubernetes namespaces.
 func (cfg dashboardConfig) historyNamespace() string {
+	if cfg.Workloads || cfg.NodeInventory {
+		material, _ := json.Marshal([]any{cfg.Namespace, cfg.Scan.IncludeSecrets, cfg.SecretNamespaces, cfg.Endpoints, cfg.IncludePodEndpoints,
+			cfg.Scan.ClusterDomain, cfg.ClusterCertificates, cfg.Workloads, cfg.MeshPolicies, cfg.SSHInventory, cfg.NodeInventory, cfg.BOMDir, cfg.NodeDir})
+		return fmt.Sprintf("workloads-v1=%x", sha256.Sum256(material))
+	}
+	if cfg.ClusterCertificates {
+		material, _ := json.Marshal([]any{cfg.Namespace, cfg.Scan.IncludeSecrets, cfg.SecretNamespaces, cfg.Endpoints, cfg.IncludePodEndpoints, cfg.Scan.ClusterDomain})
+		return fmt.Sprintf("cluster-certificates-v1=%x", sha256.Sum256(material))
+	}
 	if !cfg.Scan.IncludeSecrets {
 		return "no-secrets=" + cfg.Namespace
 	}
@@ -148,6 +162,16 @@ func (d *dashboard) handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(s.payload)
 	})
+	mux.HandleFunc("GET /api/previous", func(w http.ResponseWriter, r *http.Request) {
+		s := d.latest.Load()
+		if s == nil || len(s.previous) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(s.previous)
+	})
+	mux.HandleFunc("GET /api/cbom", d.downloadCBOM)
 	mux.HandleFunc("GET /api/history", d.listHistory)
 	mux.HandleFunc("GET /api/history/{id}", d.loadHistory)
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {

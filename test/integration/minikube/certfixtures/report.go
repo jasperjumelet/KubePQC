@@ -26,7 +26,17 @@ var expectations = map[string]result{
 // after only reading a certificate from a Secret.
 func verifyReport(raw []byte, namespace string) error {
 	var report struct {
+		CertificateReview struct {
+			Version string
+			Items   []struct {
+				Fingerprint, Priority string
+				SameKeyCount          int
+				Locations             []struct{ Finding, Position int }
+				Actions               []struct{ Code string }
+			}
+		}
 		Findings []struct {
+			CertificateChain                                       []struct{ Fingerprint, SPKISHA256, Classification string }
 			Resource                                               evidence.Asset
 			CertificatePublicKeyFamily, CertificateSignatureFamily string
 			CertificateSignatureVerification                       struct{ Status string }
@@ -76,6 +86,40 @@ func verifyReport(raw []byte, namespace string) error {
 	}
 	if len(seen) != len(expectations) {
 		return fmt.Errorf("found %d/%d fixture Secrets", len(seen), len(expectations))
+	}
+	// The seven fixture chains reuse roots and one leaf. A modified signature
+	// is a different certificate even though its public key is unchanged.
+	review := report.CertificateReview
+	if review.Version != "certificates/v1" || len(review.Items) != 8 {
+		return fmt.Errorf("expected 8 unique certificates in the review")
+	}
+	locations := make(map[[2]int]bool)
+	for _, item := range review.Items {
+		if len(item.Fingerprint) != 64 || len(item.Locations) == 0 {
+			return fmt.Errorf("missing certificate identity or locations")
+		}
+		for _, loc := range item.Locations {
+			if loc.Finding < 0 || loc.Finding >= len(report.Findings) {
+				return fmt.Errorf("invalid finding index")
+			}
+			f := report.Findings[loc.Finding]
+			id := [2]int{loc.Finding, loc.Position}
+			if locations[id] || loc.Position < 0 || loc.Position >= len(f.CertificateChain) {
+				return fmt.Errorf("invalid or duplicate chain position")
+			}
+			locations[id] = true
+			c := f.CertificateChain[loc.Position]
+			if c.Fingerprint != item.Fingerprint || len(c.SPKISHA256) != 64 || c.Classification == "" {
+				return fmt.Errorf("inconsistent chain identity")
+			}
+			if f.Resource.Name == "invalid-signature" && loc.Position == 0 &&
+				(item.Priority != "fix" || item.SameKeyCount != 2 || len(item.Actions) == 0 || item.Actions[0].Code != "invalid-signature") {
+				return fmt.Errorf("invalid signature was not prioritized correctly")
+			}
+		}
+	}
+	if len(locations) != 13 {
+		return fmt.Errorf("expected 13 certificate locations, got %d", len(locations))
 	}
 	return nil
 }

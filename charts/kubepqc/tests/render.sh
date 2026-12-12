@@ -32,6 +32,43 @@ absent 'pqctransportpolicies/status'
 absent '"watch"'
 absent '--ca-file='
 absent 'resources: ["secrets"]'
+absent 'certificatesigningrequests'
+absent '--cluster-certificates'
+absent '--workloads'
+absent '--mesh-policies'
+absent 'resources: ["peerauthentications"]'
+absent '--ssh-inventory'
+absent '--node-inventory'
+absent 'resources: ["nodes"]'
+absent 'resources: ["deployments"'
+output=$(render --set scanner.workloads=true,scanner.sshInventory=true,scanner.meshPolicies=true,scanner.bomConfigMap=build-reports)
+contains '--mesh-policies'
+contains 'resources: ["peerauthentications"]'
+contains 'resources: ["meshtlsauthentications"]'
+contains 'kind: Role'
+contains '--workloads'
+contains '--ssh-inventory'
+contains '--bom-dir=/var/run/inventory/boms'
+contains 'resources: ["deployments", "replicasets", "daemonsets", "statefulsets"]'
+contains 'resources: ["jobs", "cronjobs"]'
+absent 'resources: ["nodes"]'
+absent 'resources: ["secrets"]'
+absent 'pods/exec'
+absent 'hostPath'
+output=$(render --set rbac.clusterWide=true,scanner.nodeInventory=true,scanner.nodeConfigMap=nodes,scanner.bomConfigMap=boms,scanner.workloads=true,scanner.trustedCABundle=test)
+contains '--node-inventory'
+contains '--node-dir=/var/run/inventory/nodes'
+contains 'resources: ["nodes"]'
+contains 'mountPath: /var/run/kubepqc'
+absent 'resources: ["configmaps"]'
+absent 'resources: ["secrets"]'
+output=$(render --set rbac.clusterWide=true,scanner.clusterCertificates=true)
+contains '--cluster-certificates'
+contains 'resources: ["certificatesigningrequests", "clustertrustbundles"]'
+contains 'resources: ["apiservices"]'
+contains 'resources: ["validatingwebhookconfigurations", "mutatingwebhookconfigurations"]'
+absent 'resources: ["secrets"]'
+absent 'verbs: ["update"]'
 
 output=$(render --set scanner.includeSecrets=true,scanner.trustClusterCA=true)
 contains '--ca-file=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt'
@@ -85,7 +122,8 @@ absent 'wait-for-postgres'
 absent 'KUBEPQC_POSTGRES_'
 absent 'kind: Secret'
 
-for invalid in scanner.trustClusterCA=true,scanner.trustedCABundle=x history.enabled=true history.limit=0 history.limit=10001 \
+for invalid in scanner.meshPolicies=true scanner.nodeInventory=true scanner.sshInventory=true scanner.bomConfigMap=test scanner.nodeConfigMap=test \
+    scanner.clusterCertificates=true 'rbac.clusterWide=true,scanner.namespace=shop,scanner.clusterCertificates=true' scanner.trustClusterCA=true,scanner.trustedCABundle=x history.enabled=true history.limit=0 history.limit=10001 \
     'rbac.clusterWide=true,scanner.includeSecrets=true' \
     'scanner.secretNamespaces={shop}' \
     'rbac.clusterWide=true,scanner.includeSecrets=true,scanner.secretNamespaces={Shop}' \

@@ -18,6 +18,19 @@ scanner:
   clusterDomain: cluster.local
   # Listing Secrets can read ALL Secrets in scope, even with a TLS field selector.
   includeSecrets: false
+  # Read cluster-scoped public PKI objects including issued CSRs. Requires clusterWide.
+  clusterCertificates: false
+  # Read-only workload inventory. Never exec into containers or contact image registries.
+  workloads: false
+  # Optional peer authentication declarations from Istio and Linkerd.
+  meshPolicies: false
+  # Passive configuration and port evidence only. Requires workloads or nodeInventory.
+  sshInventory: false
+  # List node software versions. Requires cluster-wide discovery.
+  nodeInventory: false
+  # Optional existing ConfigMaps in the release namespace, projected read-only.
+  bomConfigMap: ""
+  nodeConfigMap: ""
   # With clusterWide discovery, prefer a list of existing namespaces.
   secretNamespaces: []
   allowClusterWideSecrets: false

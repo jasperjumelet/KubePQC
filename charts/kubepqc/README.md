@@ -7,10 +7,11 @@
 
 <!-- release-version: 0.2.0-dev -->
 
-KubePQC is an in-cluster TLS and post-quantum readiness scanner. It discovers
-TLS-relevant Kubernetes resources, performs local TLS capability probes, and
-provides a dashboard, JSON report API, and Prometheus metrics. It does not
-export private keys, raw traffic, Secret values, or kubeconfig contents.
+KubePQC scans Kubernetes TLS endpoints and certificates. Optional workload,
+image, mesh and node inventories help teams plan post-quantum migration.
+The scanner provides a dashboard, JSON and CycloneDX exports, and Prometheus
+metrics. It does not export private keys, raw traffic, Secret values or
+kubeconfig contents.
 
 `Hybrid-Ready` is evidence that an endpoint accepts a tested TLS 1.3
 hybrid ML-KEM key-exchange group. It is not evidence that ordinary
@@ -52,6 +53,13 @@ ServiceAccount in the release namespace.
 | `scanner.namespace` | empty | An explicit namespace overrides cluster-wide discovery. |
 | `scanner.clusterDomain` | `cluster.local` | DNS suffix for Service probes. |
 | `scanner.includeSecrets` | `false` | Enable TLS Secret inventory and its list permission. |
+| `scanner.clusterCertificates` | `false` | Include issued CSRs and cluster CA bundles. Requires cluster-wide discovery. |
+| `scanner.workloads` | `false` | Inventory controller templates, Pod containers, image identities and selected configuration. |
+| `scanner.meshPolicies` | `false` | List Istio and Linkerd authentication declarations. Requires `workloads`. |
+| `scanner.sshInventory` | `false` | Include declared SSH hints and supplied effective SSH settings. Requires `workloads` or `nodeInventory`. |
+| `scanner.nodeInventory` | `false` | Read Node OS, kernel and container runtime status. Requires cluster-wide discovery. |
+| `scanner.bomConfigMap` | empty | Existing ConfigMap in the release namespace containing image CycloneDX JSON files. Requires `workloads`. |
+| `scanner.nodeConfigMap` | empty | Existing ConfigMap in the release namespace containing reviewed node metadata. Requires `nodeInventory`. |
 | `scanner.secretNamespaces` | `[]` | Limit Secret discovery to these existing namespaces during cluster-wide scans. |
 | `scanner.allowClusterWideSecrets` | `false` | With Secret discovery enabled, explicitly grant access to all Secrets in the cluster. Incompatible with a namespace list. |
 | `scanner.includePodEndpoints` | `false` | Opt in to TCP checks on ready EndpointSlice addresses. This can create substantial traffic. |
@@ -66,10 +74,66 @@ ServiceAccount in the release namespace.
 | `history.enabled` | `false` | Persist redacted snapshots in PostgreSQL. |
 | `history.existingSecret` | empty | Name of a pre-existing Secret in the release namespace. |
 | `history.external` | `false` | Use a supplied PostgreSQL URL instead of creating a database. |
-| `history.scope` | release namespace/name | Unique per scanning installation. Scanner namespace and TLS Secret selection partition the history automatically. |
+| `history.scope` | release namespace/name | Unique per scanning installation. Namespace, Secret access and optional inventory modules partition history automatically. |
 | `history.limit` | `100` | Keep this many snapshots per scope, from 1 to 10,000. |
 | `history.postgres.size` | `5Gi` | Requested storage for the bundled PostgreSQL PVC. |
 | `history.postgres.storageClass` | empty | Use the cluster default StorageClass unless specified. |
+
+## Certificate review
+
+Open **Certificate worklist** for a read-only view grouped by certificate
+fingerprint. Review expiry, renewal status, shared keys and migration steps
+across locations. Check coverage gaps before scheduling changes.
+
+To include issued CSRs and configured CA bundles without Secret access,
+use these values. Leave `scanner.namespace` empty.
+
+```yaml
+rbac:
+  clusterWide: true
+scanner:
+  clusterCertificates: true
+  includeSecrets: false
+```
+
+This expands discovery to all namespaces and adds the cluster permissions
+below. Configured CA bundles alone cannot establish active use or trust.
+See [certificate review](../../docs/certificate-review.md) for priorities,
+coverage limits, privacy and the `certificates/v1` report index.
+
+## Workloads, images and nodes
+
+Start with a single namespace and enable only the sources your team needs.
+The following values add controller inventory without Secret access.
+
+```yaml
+scanner:
+  workloads: true
+  includeSecrets: false
+```
+
+Open **Workloads** to compare declared templates with Pods. With
+`scanner.meshPolicies=true`, **Service mesh** also shows configured peer
+authentication metadata. `scanner.sshInventory=true` adds passive SSH
+hints to **Nodes & SSH**. A proxy or declared port alone cannot confirm
+mTLS, an SSH service or a negotiated algorithm.
+
+- **Images.** Set `scanner.bomConfigMap` to mount
+  [per-image CycloneDX files](../../docs/bom-import.md). Use inventories
+  from trusted builds or the [offline scanner](../../docs/image-scan.md).
+  Join by exact image digest. The deployment never pulls images to inspect
+  their contents.
+- **Nodes.** Set `scanner.nodeInventory=true` with `rbac.clusterWide=true`
+  and an empty `scanner.namespace`. `scanner.nodeConfigMap` can supply
+  `<node>.packages` and, with SSH inventory enabled, `<node>.sshd`.
+  Use only [reviewed metadata](../../docs/workloads.md). No host mounts,
+  Pod exec or SSH connections are needed.
+
+Both ConfigMaps are optional, mounted read-only and managed separately
+from the chart. Create them in the release namespace before referencing
+them. Restrict write access to trusted publishers. Never include private
+key material, credentials or full system configuration. Mounted input
+adds no ConfigMap API permission to the scanner.
 
 ## RBAC
 
@@ -95,16 +159,27 @@ with `--include-secrets=true`. Inspect the scope in **Scan details**.
 | API group | Resource | Verb | Purpose |
 | --- | --- | --- | --- |
 | core | `services` | list | Service inventory and TLS target selection |
-| core | `pods` | list | Linkerd sidecar inventory |
+| core | `pods` | list | Linkerd sidecars, mounted Secret references and optional container inventory |
+| core | `nodes` | list | OS and runtime metadata with `scanner.nodeInventory`, cluster-wide only |
+| `apps` | `deployments`, `replicasets`, `daemonsets`, `statefulsets` | list | Controller templates and ownership with `scanner.workloads` |
+| `batch` | `jobs`, `cronjobs` | list | Job templates and ownership with `scanner.workloads` |
+| `security.istio.io` | `peerauthentications` | list | Peer authentication declarations with `scanner.meshPolicies` |
+| `policy.linkerd.io` | `meshtlsauthentications` | list | Mesh identity declarations with `scanner.meshPolicies` |
 | core | `secrets` | list | TLS Secret certificates, only when enabled |
 | `networking.k8s.io` | `ingresses` | list | Ingress inventory and TLS target selection |
 | `gateway.networking.k8s.io` | `gateways` | list | Gateway v1 listener inventory when installed |
 | `cert-manager.io` | `certificates` | list | Certificate metadata when installed |
+| `certificates.k8s.io` | `certificatesigningrequests`, `clustertrustbundles` | list | Issued chains and trust bundles when `scanner.clusterCertificates` is enabled |
+| `apiregistration.k8s.io` | `apiservices` | list | APIService CA bundles when `scanner.clusterCertificates` is enabled |
+| `admissionregistration.k8s.io` | `validatingwebhookconfigurations`, `mutatingwebhookconfigurations` | list | Webhook CA bundles when `scanner.clusterCertificates` is enabled |
 | `discovery.k8s.io` | `endpointslices` | list | Optional pod endpoint TCP checks |
 | `security.kubepqc.io` | `pqctransportpolicies` | list | Opt-in policy evaluation |
 | `security.kubepqc.io` | `pqctransportpolicies/status` | update | Opt-in audit status publication |
 
-The scanner requests TLS Secrets with a type selector, but Kubernetes
+Listing Pod and workload objects exposes their full specifications to the
+scanner, including any literal environment variables. The inventory keeps
+selected metadata and recognized configuration hints. SSH inventory adds no
+RBAC rules. The scanner requests TLS Secrets with a type selector, but Kubernetes
 `list` allows reading **all Secret contents in scope**. This includes database
 credentials if the release namespace is in scope. Keep inventory disabled
 where that access is inappropriate. The database pod mounts no API token.
@@ -133,9 +208,15 @@ headless Service. Its connection is unencrypted. For production, use
 See [storage and retention](../../docs/storage.md) for sizing, access,
 rotation, backups and recovery.
 
+**Changes** can [compare scans](../../docs/changes.md) using an earlier saved
+report or the previous in-memory snapshot. Restarts clear in-memory history.
+Use distinct history scopes for different clusters and trust boundaries.
+Changing the contents of a mounted ConfigMap does not change the history
+scope. Verify the input source when comparing library or SSH evidence.
+
 ## Dashboard and metrics
 
-Keep the dashboard private by using a local port-forward:
+Use a local port-forward for private dashboard access.
 
 ```sh
 test "$(kubectl config current-context)" = minikube || exit 1
@@ -144,7 +225,10 @@ kubectl --context=minikube -n kubepqc-system port-forward \
 ```
 
 Open `http://localhost:8080`. The application also serves `/api/report`,
-`/api/history`, `/api/history/{id}`, `/metrics`, `/readyz` and `/healthz`.
+`/api/previous`, `/api/history`, `/api/history/{id}`, `/api/cbom`, `/metrics`,
+`/readyz` and `/healthz`. [Download CBOM](../../docs/cbom.md) exports the
+selected namespace scope. The JSON report includes the entire scan.
+Filters never restrict a caller's access to other namespaces.
 No authentication is built in. Keep it private or use an authenticated proxy.
 Review all policies selecting these pods because ingress grants are additive.
 

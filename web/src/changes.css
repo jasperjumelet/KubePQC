@@ -1,0 +1,43 @@
+.change-range { padding: 18px 20px; font-size: 13px }
+.change-range p { color: var(--muted); margin-top: 12px }
+.change-range p[role="alert"] { color: var(--action) }
+.change-selection { display: flex; align-items: center; gap: 20px }
+.change-selection > div { min-width: 0 }
+.change-selection > .lucide { margin-top: 20px; color: var(--muted) }
+.change-selection small { margin-bottom: 4px }
+.change-selection span:not(.truncate) { display: flex; align-items: center; min-height: 36px; font-weight: 500 }
+.change-selection .filter { max-width: 260px }
+.change-list .section-title { margin: 18px 20px 14px; flex-wrap: wrap }
+.change-list .empty { border-top: 1px solid var(--line) }
+.change-list .clear { font-size: 13px }
+.change-note { font-size: 13px; color: var(--muted) }
+.scan-change { border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere }
+.scan-change summary {
+  display: grid; grid-template-columns: 90px minmax(0, 1fr) minmax(0, 1.3fr) 16px;
+  align-items: center; gap: 16px; padding: 14px 20px; cursor: pointer; list-style: none;
+}
+.scan-change summary::-webkit-details-marker { display:none }
+.scan-change summary:hover, .scan-change[open] summary { background:var(--hover) }
+.scan-change summary > .lucide { color:var(--muted) }
+.scan-change[open] summary > .lucide { transform:rotate(180deg) }
+.scan-change summary > span { min-width:0 }
+.scan-change strong { font-weight:500; line-height:22px }
+.scan-change .badge { justify-self:start }
+.scan-change .change-gap { color: var(--action); background: var(--action-bg) }
+.compare-values { display:flex; align-items:center; gap:6px; color:var(--muted) }
+.compare-values .lucide { width:13px; height:13px }
+.scan-change > div { padding:14px 20px 18px; color:var(--secondary) }
+.scan-change dl { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:0 0 12px }
+.scan-change dt { color:var(--muted); font-size:12px }
+.scan-change dd { margin:0; color:var(--text); white-space:normal }
+@media (max-width:660px) {
+  .change-range { padding:16px }
+  .change-selection { display:grid; gap:8px }
+  .change-selection > .lucide { display:none }
+  .change-selection span:not(.truncate) { min-height:24px }
+  .scan-change summary { grid-template-columns:minmax(0,1fr) auto 16px; gap:8px; padding:14px 16px }
+  .scan-change summary > span:nth-child(2) { grid-row:1; grid-column:1 }
+  .scan-change summary > span:nth-child(3) { grid-row:2; grid-column:1 / -1 }
+  .scan-change > div { padding:14px 16px }
+  .scan-change dl { grid-template-columns:1fr; gap:8px }
+}
