@@ -19,7 +19,7 @@ jobs:
           python3 -m venv site/.venv
           site/.venv/bin/python -m pip install -r site/requirements.txt
           site/.venv/bin/python site/build.py --check
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.27.x'
           check-latest: true
