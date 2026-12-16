@@ -25,7 +25,7 @@ def sync(version, web):
     # The published 0.2.0 chart predates the new dashboard Service name.
     service = "kubepqc-kubepqc" if version == "0.2.0" else "kubepqc-dashboard"
     scope = " --set rbac.clusterWide=true" if version in ("0.2.0", "0.3.0") else ""
-    for name in ("README.md", "docs/operator-guide.md", "docs/storage.md"):
+    for name in ("README.md", "docs/operator-guide.md", "docs/storage.md", "docs/get-started.md"):
         path = ROOT / name
         prefix = re.escape(OCI) + r" --version "
         data = replace(path.read_text(), prefix + r"[^\s`]+", f"{OCI} --version {version}",
@@ -33,7 +33,7 @@ def sync(version, web):
         install = f"helm install kubepqc {OCI} --version {version}"
         data = replace(data, re.escape(install) + r"(?: --set rbac\.clusterWide=true)?",
                        install + scope)
-        if name != "docs/storage.md":
+        if name in ("README.md", "docs/operator-guide.md"):
             data = replace(data, r"^(helm install kubepqc " + re.escape(OCI)
                            + r" .*\nkubectl port-forward service/)\S+",
                            rf"\g<1>{service}")

@@ -31,6 +31,7 @@
     <aside id="sidebar">
       <nav aria-label="Documentation"><h2>Getting started</h2>
 <a href="#overview"><svg class="icon home" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10 12 3l9 7v10H15v-7H9v7H3z"/></svg>Overview</a>
+<a href="#get-started"><svg class="icon play" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.8Q6 3 7.7 4L20 11.1q1.6.9 0 1.8L7.7 20Q6 21 6 19.2Z"/></svg>Get started</a>
 <a href="#installation"><svg class="icon download" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Install with Helm</a>
 <a href="#dashboard"><svg class="icon dashboard" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h7v9H3zM14 4h7v5h-7zM14 13h7v7h-7zM3 17h7v3H3z"/></svg>Dashboard guide</a>
 <a href="#tutorial"><svg class="icon terminal" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h18v16H3zM7 9l3 3-3 3m6 0h4"/></svg>Compare TLS findings</a>
@@ -91,7 +92,87 @@
           <figcaption><span>Sample data · 13 of 14 paths assessed. The remaining path is outside the score.</span> <a href="#preview">View dashboard tour <svg class="icon arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></figcaption>
         </figure>
       </article>
-      <article class="guide" id="installation" data-title="Install with Helm">
+      <article class="guide" id="get-started" data-title="Get started">
+<div class="reading">
+<div class="eyebrow"><svg class="icon play" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.8Q6 3 7.7 4L20 11.1q1.6.9 0 1.8L7.7 20Q6 21 6 19.2Z"/></svg> Getting started</div><h1>Get started</h1>
+<p>Install KubePQC with Helm, open the dashboard and read your first scan. This takes about five minutes.</p>
+<p>For alternative installation methods and details about namespaces and RBAC, see <a href="#installation">Install with Helm</a>.</p>
+<h2 id="get-started-before-you-begin">Before you begin</h2>
+<p>You need a running Kubernetes cluster, <a href="https://kubernetes.io/docs/tasks/tools/#kubectl">kubectl</a> and <a href="https://helm.sh/docs/intro/install/">Helm 3.8 or later</a>. By default, KubePQC reads Services and Ingresses across all namespaces. For a fresh install, Helm needs permission to create a read-only ClusterRole and a ClusterRoleBinding and to register the <a href="#policies-2-audit-live-paths">PQCTransportPolicy CRD</a>. See <a href="#platforms">Tool setup</a> to check your tools.</p>
+<ol>
+<li><p>Optional: create a local cluster. For testing, use <a href="https://kind.sigs.k8s.io/">kind</a>. kind runs each cluster as a Docker container, so start Docker first.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">kind<span class="w"> </span>create<span class="w"> </span>cluster<span class="w"> </span>--name<span class="w"> </span>kubepqc</code></pre></div>
+</li>
+<li><p>Confirm that kubectl points at the cluster you intend to scan.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">kubectl<span class="w"> </span>config<span class="w"> </span>current-context</code></pre></div>
+</li>
+</ol>
+<h2 id="get-started-install">Install</h2>
+<ol>
+<li><p>Install the published chart. The <code>--wait</code> flag holds the command until the dashboard Pod is ready.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>--wait</code></pre></div>
+<p>Helm installs into the namespace your kubectl context uses, which is <code>default</code> on a new kind cluster. To use another existing namespace, add <code>-n &lt;namespace&gt;</code> to this command and to the commands that follow.</p>
+</li>
+<li><p>Check that the dashboard Pod is running.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">kubectl<span class="w"> </span>get<span class="w"> </span>pods</code></pre></div>
+<p>Example output:</p>
+<div class="commands"><pre data-lang="text"><code class="language-text">NAME                                 READY   STATUS    RESTARTS   AGE
+kubepqc-dashboard-57f65f95bd-4mbpc   1/1     Running   0          3m31s</code></pre></div>
+</li>
+</ol>
+<h2 id="get-started-open-the-dashboard">Open the dashboard</h2>
+<ol>
+<li><p>Forward the dashboard to your machine. Keep this terminal open.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080</code></pre></div>
+</li>
+<li><p>Visit <a href="http://127.0.0.1:8080/">http://127.0.0.1:8080/</a>. The dashboard has no login, so keep access private.</p>
+</li>
+</ol>
+<blockquote>
+<p><strong>Tip:</strong> If port 8080 is already in use, kubectl reports <code>unable to listen on port 8080</code>. Change the first number, for example <code>8081:8080</code>, and visit port 8081 instead.</p>
+</blockquote>
+<h2 id="get-started-what-your-first-scan-looks-like">What your first scan looks like</h2>
+<p>The first scan finishes about two minutes after the Pod starts. A new cluster has very little TLS to assess, so the results look sparse. On a new kind cluster, the dashboard shows three Services and no Ingresses.</p>
+<p><a aria-label="Enlarge Cluster overview on a new cluster, with a readiness score of 0 out of 100" class="zoom" href="assets/get-started/first-scan-overview.png"><img alt="Cluster overview on a new cluster, with a readiness score of 0 out of 100" height="1257" loading="lazy" src="assets/get-started/first-scan-overview.png" width="1800"/><span><svg aria-hidden="true" class="icon expand" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24"><path d="M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6"></path></svg></span></a></p>
+<ul>
+<li><strong>Hybrid KEX readiness</strong> shows <strong>0/100</strong> with <strong>1 of 1 paths assessed</strong>. Only assessed TLS paths count toward the score, so one path decides it. A path scores 100 for required hybrid exchange, 75 for hybrid exchange with classical fallback and 0 when hybrid exchange is absent. A score of 0 here is expected and does not mean the install is broken.</li>
+<li><strong>kubernetes</strong> is the Kubernetes API Service. It is the one TLS path KubePQC can assess. It negotiated a classical group (CurveP384), did not accept hybrid key exchange, allows classical TLS 1.3 and TLS 1.2 fallback, and presents an RSA certificate. The certificate path check also fails, because the certificate comes from the cluster's own CA rather than a system root.</li>
+<li><strong>kubepqc-dashboard</strong> and <strong>kube-dns</strong> appear as <strong>Inventory only</strong> with <strong>No TLS probe</strong>. KubePQC lists them but has no TLS to assess.</li>
+</ul>
+<p><a aria-label="Enlarge Findings table listing the kubernetes, kubepqc-dashboard and kube-dns Services" class="zoom" href="assets/get-started/first-scan-findings.png"><img alt="Findings table listing the kubernetes, kubepqc-dashboard and kube-dns Services" height="1257" loading="lazy" src="assets/get-started/first-scan-findings.png" width="1800"/><span><svg aria-hidden="true" class="icon expand" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewbox="0 0 24 24"><path d="M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6"></path></svg></span></a></p>
+<p>Open <strong>Scan details</strong> to check what was covered. It shows the discovery scope, how many objects were listed (listing an object does not mean its cryptography was assessed) and whether any network tasks failed.</p>
+<p>Some views stay empty until you have more to scan:</p>
+<ul>
+<li><strong>Edge &amp; ingress</strong> is empty until the cluster has Ingresses.</li>
+<li><strong>Certificates</strong> is empty on a new install, because TLS Secret inventory is off by default.</li>
+<li><strong>Needs action</strong> shows the Kubernetes API Service.</li>
+</ul>
+<p>To find a Service, type its name in the search box above the findings table, for example <code>kubernetes.default.svc</code>.</p>
+<p>Optional: read the same results as JSON.</p>
+<div class="commands"><pre data-lang="bash"><code class="language-bash">curl<span class="w"> </span>http://127.0.0.1:8080/api/report</code></pre><pre data-lang="powershell"><code class="language-powershell"><span class="n">curl</span><span class="p">.</span><span class="n">exe</span> <span class="n">http</span><span class="p">://</span><span class="n">127</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">0</span><span class="p">.</span><span class="n">1</span><span class="p">:</span><span class="n">8080</span><span class="p">/</span><span class="n">api</span><span class="p">/</span><span class="n">report</span></code></pre></div>
+
+<h2 id="get-started-next-steps">Next steps</h2>
+<ul>
+<li><a href="#dashboard">Read a scan</a> explains the fields in each finding.</li>
+<li><a href="#tutorial">Compare TLS findings</a> shows how two servers can differ.</li>
+<li><a href="#remediation">Disable classical fallback</a> walks through restricting groups on Traefik, HAProxy and NGINX.</li>
+<li><a href="#helm-values">Helm values</a> lists the install settings.</li>
+<li><a href="#troubleshooting">Troubleshoot or uninstall</a> covers common problems.</li>
+</ul>
+<h2 id="get-started-clean-up">Clean up</h2>
+<p>Press Ctrl+C in the port-forward terminal to stop forwarding. The scanner keeps running until you uninstall it.</p>
+<ol>
+<li><p>Remove KubePQC from the cluster.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>uninstall<span class="w"> </span>kubepqc</code></pre></div>
+</li>
+<li><p>Optional: if you created the kind cluster only for this guide, delete it.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">kind<span class="w"> </span>delete<span class="w"> </span>cluster<span class="w"> </span>--name<span class="w"> </span>kubepqc</code></pre></div>
+</li>
+</ol>
+
+<nav class="pager" aria-label="Previous and next"><a href="#overview"><svg class="icon back" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg> Overview</a><a href="#installation">Install with Helm <svg class="icon arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></nav>
+</div><nav class="toc" aria-label="On this page"><strong>On this page</strong><a href="#get-started-before-you-begin">Before you begin</a><a href="#get-started-install">Install</a><a href="#get-started-open-the-dashboard">Open the dashboard</a><a href="#get-started-what-your-first-scan-looks-like">What your first scan looks like</a><a href="#get-started-next-steps">Next steps</a><a href="#get-started-clean-up">Clean up</a></nav></article>
+<article class="guide" id="installation" data-title="Install with Helm">
 <div class="reading">
 <div class="eyebrow"><svg class="icon download" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg> Getting started</div><h1>Install with Helm</h1>
 <p>Use <a href="#platforms">Helm 3.8+ and kubectl</a> with permission to scan <strong>all
@@ -122,7 +203,7 @@ In the <code>default</code> namespace, try <code>kubernetes.default.svc</code>.<
 <a href="#remediation">check for classical fallback</a>.
 Ctrl+C stops forwarding and leaves the scanner running.</p>
 
-<nav class="pager" aria-label="Previous and next"><a href="#overview"><svg class="icon back" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg> Overview</a><a href="#dashboard">Dashboard guide <svg class="icon arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></nav>
+<nav class="pager" aria-label="Previous and next"><a href="#get-started"><svg class="icon back" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg> Get started</a><a href="#dashboard">Dashboard guide <svg class="icon arrow" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a></nav>
 </div><nav class="toc" aria-label="On this page"><strong>On this page</strong><a href="#installation-install-from-ghcr-using-oci">Install from GHCR using OCI</a><a href="#installation-install-from-this-repository">Install from this repository</a><a href="#installation-open-the-dashboard">Open the dashboard</a></nav></article>
 <article class="guide" id="dashboard" data-title="Dashboard guide">
 <div class="reading">

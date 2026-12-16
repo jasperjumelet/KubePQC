@@ -20,6 +20,7 @@ GUIDE = "operator-guide.md"
 # The optional last column selects a section of the operator guide.
 PAGES = {
     "overview": ("Overview", "home", "", ""),
+    "get-started": ("Get started", "play", "get-started.md", ""),
     "installation": ("Install with Helm", "download", GUIDE, "Install with Helm"),
     "dashboard": ("Dashboard guide", "dashboard", GUIDE, "Read a scan"),
     "tutorial": ("Compare TLS findings", "terminal", GUIDE, "Compare TLS findings"),
