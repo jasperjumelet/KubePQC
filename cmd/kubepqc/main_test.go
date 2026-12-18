@@ -21,6 +21,29 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
+func TestValidateScanFlags(t *testing.T) {
+	for _, tc := range []struct {
+		concurrency, retries    int
+		timeout, interval       time.Duration
+		serve                   bool
+		domain, namespace, want string
+	}{
+		{0, 1, time.Second, 0, false, "cluster.local", "", "--max-concurrency"},
+		{1, 6, time.Second, 0, false, "cluster.local", "", "--retry-attempts"},
+		{1, 1, 0, 0, false, "cluster.local", "", "--timeout"},
+		{1, 1, time.Second, 0, true, "cluster.local", "", "--scan-interval"},
+		{1, 1, time.Second, 0, false, "BAD", "", "--cluster-domain"},
+		{1, 1, time.Second, 0, false, "cluster.local", "BAD", "--namespace"},
+		{1, 0, time.Second, 0, false, "cluster.local", "", ""},
+		{128, 5, time.Minute, time.Second, true, "cluster.local", "default", ""},
+	} {
+		err := validateScanFlags(tc.concurrency, tc.retries, tc.timeout, tc.interval, tc.serve, tc.domain, tc.namespace)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.HasPrefix(err.Error(), tc.want+" ")) {
+			t.Errorf("expected flag %q, got %v", tc.want, err)
+		}
+	}
+}
+
 func TestFirstCertificateParsesPEM(t *testing.T) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

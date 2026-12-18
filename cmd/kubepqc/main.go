@@ -42,6 +42,24 @@ func validateSecretNamespaces(names []string, namespace string, enabled bool) er
 	return nil
 }
 
+func validateScanFlags(concurrency, retries int, timeout, interval time.Duration, serve bool, domain, namespace string) error {
+	switch {
+	case concurrency < 1 || concurrency > 128:
+		return errors.New("--max-concurrency must be between 1 and 128")
+	case retries < 0 || retries > 5:
+		return errors.New("--retry-attempts must be between 0 and 5")
+	case timeout <= 0 || timeout > time.Minute:
+		return errors.New("--timeout must be greater than 0 and at most 1m")
+	case serve && interval < time.Second:
+		return errors.New("--scan-interval must be at least 1s with --serve")
+	case len(validation.IsDNS1123Subdomain(domain)) > 0:
+		return errors.New("--cluster-domain must be a valid lowercase DNS subdomain (for example, cluster.local)")
+	case namespace != "" && len(validation.IsDNS1123Label(namespace)) > 0:
+		return errors.New("--namespace must be a valid lowercase DNS label (for example, team-a)")
+	}
+	return nil
+}
+
 func main() {
 	var endpoints endpointList
 	var secretNamespaces []string
@@ -105,12 +123,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "--output must be json or text")
 		os.Exit(exitUsage)
 	}
-	if maxConcurrency < 1 || maxConcurrency > 128 || retryAttempts < 0 || retryAttempts > 5 || timeout <= 0 || timeout > time.Minute || (serve && interval < time.Second) {
-		fmt.Fprintln(os.Stderr, "Expected concurrency 1-128, retries 0-5, timeout up to 1m and scan interval at least 1s")
-		os.Exit(exitUsage)
-	}
-	if len(validation.IsDNS1123Subdomain(clusterDomain)) > 0 || (namespace != "" && len(validation.IsDNS1123Label(namespace)) > 0) {
-		fmt.Fprintln(os.Stderr, "Invalid cluster domain or namespace")
+	if err := validateScanFlags(maxConcurrency, retryAttempts, timeout, interval, serve, clusterDomain, namespace); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(exitUsage)
 	}
 	if err := validateSecretNamespaces(secretNamespaces, namespace, includeSecrets); err != nil {
