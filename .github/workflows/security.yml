@@ -1,0 +1,109 @@
+name: Security scans
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  security-events: write
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, go, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.language == 'go'
+        with:
+          go-version: '1.27.x'
+      - uses: github/codeql-action/init@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/autobuild@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+        if: matrix.language == 'go'
+      - uses: github/codeql-action/analyze@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+        with:
+          category: /language:${{ matrix.language }}
+          wait-for-processing: true
+
+  scan:
+    name: ${{ matrix.tool }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(github.ref == 'refs/heads/main' && '["govulncheck","trivy-fs","trivy-image","scorecard"]' || '["govulncheck","trivy-fs"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.tool == 'govulncheck'
+        with:
+          go-version: '1.27.x'
+      - name: Check Go dependencies
+        if: matrix.tool == 'govulncheck'
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -format sarif ./... > results.sarif
+      - name: Build local image
+        if: matrix.tool == 'trivy-image'
+        run: docker build --tag kubepqc:scan .
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        if: startsWith(matrix.tool, 'trivy-')
+        with:
+          version: v0.77.0
+          scan-type: ${{ matrix.tool == 'trivy-image' && 'image' || 'fs' }}
+          image-ref: ${{ matrix.tool == 'trivy-image' && 'kubepqc:scan' || '' }}
+          scanners: ${{ matrix.tool == 'trivy-image' && 'vuln' || 'vuln,misconfig' }}
+          format: sarif
+          output: results.sarif
+      - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        if: matrix.tool == 'scorecard'
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          publish_results: false
+      - uses: github/codeql-action/upload-sarif@cdf488f595d80d6e07e03d4674febd5ab45fa938 # v4.37.9
+        with:
+          sarif_file: results.sarif
+          category: ${{ matrix.tool }}
+          wait-for-processing: true
+
+  notify:
+    name: Assign open security alerts
+    needs: [codeql, scan]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      github.repository == 'jasperjumelet/kubepqc'
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+    concurrency: assign-security-alerts
+    steps:
+      - name: Notify the owner through GitHub alert assignments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/code-scanning/alerts"
+          # Collect every page before changing the set of unassigned alerts.
+          gh api --paginate "$endpoint?state=open&ref=refs/heads/main&assignees=none&per_page=100" \
+            --jq '.[].number' > "$RUNNER_TEMP/alerts"
+          while read -r number; do
+            gh api --silent --method PATCH "$endpoint/$number" \
+              -f "assignees[]=$GITHUB_REPOSITORY_OWNER"
+          done < "$RUNNER_TEMP/alerts"
