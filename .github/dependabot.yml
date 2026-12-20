@@ -12,3 +12,13 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+  - package-ecosystem: pip
+    directory: /site
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /test/integration/minikube/mesh
+    schedule:
+      interval: weekly
