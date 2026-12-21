@@ -17,7 +17,7 @@ metadata:
   name: kubepqc-reader
 rules:
   - apiGroups: [""]
-    resources: ["pods", "secrets", "services"]
+    resources: ["pods", "services"]
     verbs: ["list"]
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["gateways"]

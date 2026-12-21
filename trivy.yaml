@@ -1,0 +1,5 @@
+# KubePQC publishes its scanner on GitHub Container Registry.
+# Supply the project's registry list to KSV-0125 for both local and CI scans.
+rego:
+  data:
+    - .github/trivy

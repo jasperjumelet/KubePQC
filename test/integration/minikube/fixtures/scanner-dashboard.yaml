@@ -16,15 +16,23 @@ spec:
         app.kubernetes.io/name: kubepqc
     spec:
       serviceAccountName: kubepqc
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: kubepqc
           image: kubepqc:dev
           imagePullPolicy: Never
-          args: ["--serve", "--namespace=kubepqc-system", "--listen=:8080", "--scan-interval=2m"]
+          args: ["--serve", "--include-secrets=false", "--namespace=kubepqc-system", "--listen=:8080", "--scan-interval=2m"]
           ports:
             - name: http
               containerPort: 8080
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
           securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]

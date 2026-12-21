@@ -29,7 +29,7 @@ fallback rejection, test a classical-only TLS client on the same hop.
 
 ### Inspect the samples without a cluster
 
-Install [Go 1.26 or newer](https://go.dev/doc/install) and run this from
+Install [Go 1.27.5 or newer](https://go.dev/doc/install) and run this from
 the repository root. The command works unchanged in Bash, zsh and PowerShell.
 Go may fetch dependencies on the first run. Reading an existing file
 requires neither Kubernetes access nor the PowerShell test runner.

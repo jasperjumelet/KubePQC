@@ -12,18 +12,20 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check release metadata and documentation
         run: |
           make check-version
           python3 -m venv site/.venv
-          site/.venv/bin/python -m pip install -r site/requirements.txt
+          site/.venv/bin/python -m pip install --require-hashes -r site/requirements.txt
           site/.venv/bin/python site/build.py --check
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.x'
           check-latest: true
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - name: Check formatting
         run: test -z "$(gofmt -l cmd internal)"
       - name: Build and test the offline console
@@ -32,6 +34,8 @@ jobs:
         run: go vet ./...
       - name: Unit tests
         run: go test ./...
+      - name: Fuzz endpoint parsing
+        run: go test ./cmd/kubepqc -run '^$' -fuzz '^FuzzNormalizeEndpoint$' -fuzztime 15s
       - name: Lint chart
         run: helm lint charts/kubepqc
       - name: Render chart

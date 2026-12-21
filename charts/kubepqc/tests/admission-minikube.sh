@@ -30,7 +30,7 @@ cleanup() {
   if [[ -n ${control:-} ]]; then k delete namespace "$control" --wait=false; fi
 }
 dry_run() {
-  sed "$2" "$here/admission-pod.yaml" | k create -n "$1" --dry-run=server -f -
+  sed -e "s/namespace: pqc-enforced/namespace: $1/" -e "$2" "$here/admission-pod.yaml" | k create -n "$1" --dry-run=server -f -
 }
 expect_denied() {
   local result

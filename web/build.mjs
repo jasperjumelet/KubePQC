@@ -3,8 +3,9 @@ import { copyFile, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const outdir = process.argv.includes('--preview') ? '.preview' : '../cmd/kubepqc/ui'
-await build({
+const bundle = await build({
   entryPoints: { console: 'src/main.jsx' },
+  metafile: true,
   outdir, bundle: true, minify: true,
   jsx: 'automatic', target: 'es2022',
   loader: { '.woff2': 'file' },
@@ -31,3 +32,5 @@ await writeFile(join(outdir, 'index.html'), `<!doctype html>
 </body>
 </html>
 `)
+
+export const assets = [...Object.keys(bundle.metafile.outputs), join(outdir, 'index.html'), join(outdir, 'mark.svg')]

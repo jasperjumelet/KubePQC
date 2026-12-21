@@ -210,6 +210,29 @@ func TestNormalizeOnlyDNSAndRedactInputs(t *testing.T) {
 	}
 }
 
+func FuzzNormalizeEndpoint(f *testing.F) {
+	for _, seed := range []string{"example.org", "https://example.org:9443/", "127.0.0.1:443", "[::1]:443", "https://user@example.org", "svc:0"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, raw string) {
+		address, host, err := normalizeEndpoint(raw, false)
+		if err != nil {
+			// Invalid inputs may contain credentials. Only return fixed messages.
+			if address != "" || host != "" || (err.Error() != "invalid endpoint" && err.Error() != "raw IP endpoints are ignored") {
+				t.Fatal("invalid endpoint returned input-dependent details")
+			}
+			return
+		}
+		if host == "" || isRawIP(host) || strings.ContainsAny(host, "@/\\?#") {
+			t.Fatal("expected a DNS name")
+		}
+		second, name, err := normalizeEndpoint(address, false)
+		if err != nil || second != address || name != host {
+			t.Fatal("normalizing a canonical endpoint changed the target")
+		}
+	})
+}
+
 func TestMalformedSecretDoesNotExposeContent(t *testing.T) {
 	s := corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "tls", Namespace: "shop"}, Data: map[string][]byte{"tls.crt": []byte("bad-sensitive-cert"), "tls.key": []byte("sensitive-key")}}
 	r := buildReport([]finding{inspectSecret(s)})

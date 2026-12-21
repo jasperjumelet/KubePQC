@@ -17,6 +17,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "kubepqc.fullname" . }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "kubepqc.labels" . | nindent 4 }}
 spec:
@@ -151,6 +152,7 @@ spec:
             readOnlyRootFilesystem: true
             runAsNonRoot: true
             runAsUser: 65532
+            runAsGroup: 65532
           {{- if or $scanner.trustedCABundle $scanner.meshEvidenceConfigMap }}
           volumeMounts:
             {{- if $scanner.meshEvidenceConfigMap }}

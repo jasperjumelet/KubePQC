@@ -25,15 +25,15 @@ You need a running Kubernetes cluster, [kubectl](https://kubernetes.io/docs/task
 1. Install the published chart. The `--wait` flag holds the command until the dashboard Pod is ready.
 
    ```sh
-   helm install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc --version 0.4.1 --wait
+   helm install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc --version 0.4.1 --namespace kubepqc-system --create-namespace --wait
    ```
 
-   Helm installs into the namespace your kubectl context uses, which is `default` on a new kind cluster. To use another existing namespace, add `-n <namespace>` to this command and to the commands that follow.
+   This installs the dashboard in a dedicated namespace. If you cannot create namespaces, omit `--create-namespace` and replace `kubepqc-system` with an existing namespace throughout this guide.
 
 2. Check that the dashboard Pod is running.
 
    ```sh
-   kubectl get pods
+   kubectl get pods -n kubepqc-system
    ```
 
    Example output:
@@ -48,7 +48,7 @@ You need a running Kubernetes cluster, [kubectl](https://kubernetes.io/docs/task
 1. Forward the dashboard to your machine. Keep this terminal open.
 
    ```sh
-   kubectl port-forward service/kubepqc-dashboard 8080:8080
+   kubectl port-forward service/kubepqc-dashboard 8080:8080 -n kubepqc-system
    ```
 
 2. Visit [http://127.0.0.1:8080/](http://127.0.0.1:8080/). The dashboard has no login, so keep access private.
@@ -102,7 +102,7 @@ Press Ctrl+C in the port-forward terminal to stop forwarding. The scanner keeps 
 1. Remove KubePQC from the cluster.
 
    ```sh
-   helm uninstall kubepqc
+   helm uninstall kubepqc -n kubepqc-system
    ```
 
 2. Optional: if you created the kind cluster only for this guide, delete it.

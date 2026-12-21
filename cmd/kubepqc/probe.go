@@ -53,11 +53,12 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 		}
 		return failedProbeFinding(target, source, err), true, false
 	}
-	state, err := tlsprobe.Inspect(ctx, address, serverName, timeout, tls.VersionTLS12, 0, nil)
+	inspector := tlsprobe.Inspector{Roots: trustedRoots}
+	state, err := inspector.Inspect(ctx, address, serverName, timeout, tls.VersionTLS12, 0, nil)
 	// Some endpoints accept only standalone ML-KEM-1024, which is not
 	// in the default offer. Preserve a failed default handshake as unknown.
 	if accepted := tlsprobe.Result(err); accepted != nil && !*accepted && pureKEMAvailable {
-		restricted, probeErr := tlsprobe.Inspect(ctx, address, serverName, timeout, tls.VersionTLS13, tls.VersionTLS13, []tls.CurveID{tlsprobe.MLKEM1024})
+		restricted, probeErr := inspector.Inspect(ctx, address, serverName, timeout, tls.VersionTLS13, tls.VersionTLS13, []tls.CurveID{tlsprobe.MLKEM1024})
 		if probeErr == nil && restricted.CurveID == tlsprobe.MLKEM1024 {
 			f := failedProbeFinding(target, source, err)
 			f.PureKEMProbeGroup = "MLKEM1024"
@@ -77,8 +78,8 @@ func probeOnce(ctx context.Context, target, source string, timeout time.Duration
 		raw[i] = peer.Raw
 	}
 	inventory, inventoryErr := certinventory.InspectChainDER(raw)
-	caps := tlsprobe.Measure(ctx, address, serverName, timeout)
-	chain, chainErr := verifyPeerChain(state.PeerCertificates, serverName)
+	caps := inspector.Measure(ctx, address, serverName, timeout)
+	chain, chainErr := state.VerifiedChain, state.VerificationError
 	trusted := chainErr == nil
 	f := finding{Target: target, Source: source, TLSVersion: tlsVersion(state.Version), CipherSuite: tls.CipherSuiteName(state.CipherSuite),
 		CertTrusted: &trusted, HybridKEXSupported: caps.Hybrid, HybridProbeGroup: caps.HybridGroup,
