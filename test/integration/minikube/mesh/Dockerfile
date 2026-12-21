@@ -1,5 +1,5 @@
 # Only for the disposable mesh lab. Never installed with the scanner.
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache curl tcpdump tshark libcap-utils \
     && setcap cap_net_raw=ep "$(command -v tcpdump)"
 COPY observe.sh /usr/local/bin/observe
