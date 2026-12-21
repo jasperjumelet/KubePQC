@@ -31,11 +31,12 @@ func TestDemoHandshakes(t *testing.T) {
 			defer server.Close()
 			addr := server.Listener.Addr().String()
 			ctx := context.Background()
-			state, err := tlsprobe.Inspect(ctx, addr, "localhost", time.Second, tls.VersionTLS12, 0, nil)
+			inspector := tlsprobe.Inspector{}
+			state, err := inspector.Inspect(ctx, addr, "localhost", time.Second, tls.VersionTLS12, 0, nil)
 			if err != nil || state.Version != tls.VersionTLS13 || state.CurveID != tt.wantGroup {
 				t.Fatalf("inspection got version %x group %v error %v", state.Version, state.CurveID, err)
 			}
-			caps := tlsprobe.Measure(ctx, addr, "localhost", time.Second)
+			caps := inspector.Measure(ctx, addr, "localhost", time.Second)
 			for _, check := range []struct {
 				name string
 				got  *bool

@@ -64,7 +64,7 @@ func main() {
 	var endpoints endpointList
 	var secretNamespaces []string
 	var kubeconfig, namespace, output, caFile, meshEvidence string
-	var discover, insecure, serve, includePodEndpoints, showVersion bool
+	var discover, insecure, serve, includePodEndpoints, showVersion, healthcheck bool
 	var listen, clusterDomain, kubeContext string
 	var includeSecrets, updatePolicy bool
 	var timeout, interval time.Duration
@@ -91,6 +91,7 @@ func main() {
 	fs.BoolVar(&includePodEndpoints, "include-pod-endpoints", false, "scan ready EndpointSlice addresses for open TCP ports")
 	fs.BoolVar(&serve, "serve", false, "serve dashboard (implies --discover unless --endpoint or --mesh-evidence is specified)")
 	fs.BoolVar(&showVersion, "version", false, "print the KubePQC version and exit")
+	fs.BoolVar(&healthcheck, "healthcheck", false, "check the local dashboard on port 8080 and exit")
 	fs.StringVar(&listen, "listen", "127.0.0.1:8080", "dashboard listen address when --serve is set")
 	fs.DurationVar(&interval, "scan-interval", 5*time.Minute, "dashboard rescan interval")
 	fs.BoolVar(&insecure, "insecure-skip-verify", false, "suppress untrusted-CA/SAN warnings in reasons")
@@ -105,6 +106,12 @@ func main() {
 	_ = fs.Parse(os.Args[1:])
 	if showVersion {
 		fmt.Fprintln(fs.Output(), buildVersion)
+		return
+	}
+	if healthcheck {
+		if !dashboardHealthy("http://127.0.0.1:8080") {
+			os.Exit(1)
+		}
 		return
 	}
 

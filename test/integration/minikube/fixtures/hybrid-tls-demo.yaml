@@ -14,6 +14,10 @@ spec:
       labels:
         app.kubernetes.io/name: hybrid-tls-demo
     spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: server
           image: kubepqc:hybrid-demo
@@ -27,7 +31,12 @@ spec:
             - name: tls
               mountPath: /etc/tls
               readOnly: true
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
           securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]

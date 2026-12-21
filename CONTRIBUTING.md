@@ -7,7 +7,8 @@ you'll test it. [Report vulnerabilities privately](SECURITY.md).
 
 ## Build and preview
 
-Use Go 1.26+ (1.27 for all TLS features), Node.js 22 and npm.
+Use Go 1.27.5 or later for all TLS features, Node.js 22 and npm.
+The minimum supported Go 1.26 patch release is 1.26.12.
 Run `make build` from the repository root. To try the dashboard with
 sample data, run `npm --prefix web run preview` and open
 [localhost:4187](http://127.0.0.1:4187/). Stop it with Ctrl+C.

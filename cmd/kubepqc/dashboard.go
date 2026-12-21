@@ -21,6 +21,21 @@ import (
 //go:embed ui
 var assets embed.FS
 
+// The container probe never follows redirects or uses environment proxies.
+func dashboardHealthy(baseURL string) bool {
+	client := &http.Client{
+		Transport:     &http.Transport{},
+		Timeout:       3 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := client.Get(baseURL + "/healthz")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
 type snapshot struct {
 	report  report
 	payload []byte

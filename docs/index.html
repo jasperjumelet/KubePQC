@@ -110,11 +110,11 @@
 <h2 id="get-started-install">Install</h2>
 <ol>
 <li><p>Install the published chart. The <code>--wait</code> flag holds the command until the dashboard Pod is ready.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>--wait</code></pre></div>
-<p>Helm installs into the namespace your kubectl context uses, which is <code>default</code> on a new kind cluster. To use another existing namespace, add <code>-n &lt;namespace&gt;</code> to this command and to the commands that follow.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>--namespace<span class="w"> </span>kubepqc-system<span class="w"> </span>--create-namespace<span class="w"> </span>--wait</code></pre></div>
+<p>This installs the dashboard in a dedicated namespace. If you cannot create namespaces, omit <code>--create-namespace</code> and replace <code>kubepqc-system</code> with an existing namespace throughout this guide.</p>
 </li>
 <li><p>Check that the dashboard Pod is running.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">kubectl<span class="w"> </span>get<span class="w"> </span>pods</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">kubectl<span class="w"> </span>get<span class="w"> </span>pods<span class="w"> </span>-n<span class="w"> </span>kubepqc-system</code></pre></div>
 <p>Example output:</p>
 <div class="commands"><pre data-lang="text"><code class="language-text">NAME                                 READY   STATUS    RESTARTS   AGE
 kubepqc-dashboard-57f65f95bd-4mbpc   1/1     Running   0          3m31s</code></pre></div>
@@ -123,7 +123,7 @@ kubepqc-dashboard-57f65f95bd-4mbpc   1/1     Running   0          3m31s</code></
 <h2 id="get-started-open-the-dashboard">Open the dashboard</h2>
 <ol>
 <li><p>Forward the dashboard to your machine. Keep this terminal open.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080<span class="w"> </span>-n<span class="w"> </span>kubepqc-system</code></pre></div>
 </li>
 <li><p>Visit <a href="http://127.0.0.1:8080/">http://127.0.0.1:8080/</a>. The dashboard has no login, so keep access private.</p>
 </li>
@@ -163,7 +163,7 @@ kubepqc-dashboard-57f65f95bd-4mbpc   1/1     Running   0          3m31s</code></
 <p>Press Ctrl+C in the port-forward terminal to stop forwarding. The scanner keeps running until you uninstall it.</p>
 <ol>
 <li><p>Remove KubePQC from the cluster.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>uninstall<span class="w"> </span>kubepqc</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>uninstall<span class="w"> </span>kubepqc<span class="w"> </span>-n<span class="w"> </span>kubepqc-system</code></pre></div>
 </li>
 <li><p>Optional: if you created the kind cluster only for this guide, delete it.</p>
 <div class="commands"><pre data-lang="sh"><code class="language-sh">kind<span class="w"> </span>delete<span class="w"> </span>cluster<span class="w"> </span>--name<span class="w"> </span>kubepqc</code></pre></div>
@@ -179,21 +179,22 @@ kubepqc-dashboard-57f65f95bd-4mbpc   1/1     Running   0          3m31s</code></
 namespaces</strong>. The scanner uses a read-only ClusterRole and ClusterRoleBinding.
 Secret inventory, audit writes and <a href="#history">PostgreSQL history</a> are off.
 Ingress hosts can resolve outside the cluster.</p>
-<p>Choose one method. To run the dashboard in another existing namespace,
-add the same <code>-n payments</code> to both commands. This sets where the dashboard
-runs. To narrow discovery, set <code>rbac.clusterWide=false</code> for the release
-namespace or specify <code>scanner.namespace=payments</code>.</p>
+<p>Choose one method. Both install the dashboard in a dedicated namespace.
+If you cannot create namespaces, choose an existing one and omit
+<code>--create-namespace</code>. To narrow discovery, set
+<code>rbac.clusterWide=false</code> for the release namespace or specify
+<code>scanner.namespace=payments</code>.</p>
 <p>Both methods use <code>kubepqc-dashboard</code> for the Service and Deployment by
 default, regardless of the release name. Fresh installs require permission
 to register the <a href="#policies-2-audit-live-paths">policy CRD</a>
 cluster-wide. Helm creates no policies.</p>
 <h2 id="installation-install-from-ghcr-using-oci">Install from GHCR using OCI</h2>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>--wait
-kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>--namespace<span class="w"> </span>kubepqc-system<span class="w"> </span>--create-namespace<span class="w"> </span>--wait
+kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080<span class="w"> </span>-n<span class="w"> </span>kubepqc-system</code></pre></div>
 <h2 id="installation-install-from-this-repository">Install from this repository</h2>
 <p>Run these commands from the <a href="https://github.com/jasperjumelet/KubePQC">repository root</a>.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>./charts/kubepqc<span class="w"> </span>--wait
-kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>./charts/kubepqc<span class="w"> </span>--namespace<span class="w"> </span>kubepqc-system<span class="w"> </span>--create-namespace<span class="w"> </span>--wait
+kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080<span class="w"> </span>-n<span class="w"> </span>kubepqc-system</code></pre></div>
 <h2 id="installation-open-the-dashboard">Open the dashboard</h2>
 <p>Keep the terminal open and visit <a href="http://127.0.0.1:8080/">the dashboard</a>.
 There is no login, so keep access private. Open <strong>Scan details</strong> to confirm
@@ -719,9 +720,9 @@ for an equivalent limited scan.</p>
 <div class="reading">
 <div class="eyebrow"><svg class="icon help" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9.1 9a3 3 0 1 1 4.2 2.65Q12 12.3 12 14m0 3h.01"/></svg> Guides</div><h1>Troubleshooting</h1>
 <h2 id="troubleshooting-check-the-release">Check the release</h2>
-<p>If you installed with <code>-n</code>, use the same namespace flag for each command.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>status<span class="w"> </span>kubepqc
-kubectl<span class="w"> </span>get<span class="w"> </span>pods<span class="w"> </span>-l<span class="w"> </span>app.kubernetes.io/instance<span class="o">=</span>kubepqc</code></pre></div>
+<p>Use your actual release namespace in place of <code>kubepqc-system</code> throughout.</p>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>status<span class="w"> </span>kubepqc<span class="w"> </span>-n<span class="w"> </span>kubepqc-system
+kubectl<span class="w"> </span>get<span class="w"> </span>pods<span class="w"> </span>-n<span class="w"> </span>kubepqc-system<span class="w"> </span>-l<span class="w"> </span>app.kubernetes.io/instance<span class="o">=</span>kubepqc</code></pre></div>
 <p>The dashboard also serves <code>/api/report</code>, <code>/api/history</code>, <code>/api/history/{id}</code>,
 <code>/metrics</code>, <code>/readyz</code> and <code>/healthz</code>. Use an authenticated proxy for shared
 access. Anyone with dashboard access can read the entire scan.</p>
@@ -759,10 +760,10 @@ StatefulSet name with the running one. A renamed StatefulSet can create
 an empty volume. See <a href="#history-operation">storage and recovery</a>.</li>
 </ul>
 <p>For an install made with the defaults in this checkout, upgrade from the
-repository root with <code>helm upgrade kubepqc ./charts/kubepqc</code>. Include your
+repository root with <code>helm upgrade kubepqc ./charts/kubepqc -n kubepqc-system</code>. Include your
 original values file if you customized the install.</p>
 <p>To remove the release, stop forwarding with Ctrl+C and run</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>uninstall<span class="w"> </span>kubepqc</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>uninstall<span class="w"> </span>kubepqc<span class="w"> </span>-n<span class="w"> </span>kubepqc-system</code></pre></div>
 <p>Helm removes the dashboard and its permissions. The CRD, audit policies
 and bundled database volumes remain by default.</p>
 
@@ -1049,7 +1050,7 @@ or private keys in Helm values.</p>
 <span class="w">  </span><span class="nt">policies</span><span class="p">:</span>
 <span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">namespace</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pqc-enforced</span>
 <span class="w">      </span><span class="nt">images</span><span class="p">:</span>
-<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">registry.example.com/tls-demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</span>
+<span class="w">        </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ghcr.io/jasperjumelet/kubepqc-tls-demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</span>
 <span class="w">      </span><span class="nt">args</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"--hybrid-required"</span><span class="p p-Indicator">]</span>
 <span class="w">      </span><span class="nt">tlsSecret</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">tutorial-tls</span></code></pre></div>
 <ul>
@@ -1121,7 +1122,7 @@ coverage or <code>PQCTransportPolicy</code>. Missing route evidence is no assura
 <code>X25519MLKEM768</code>. The control client tested plaintext access. To establish
 fallback rejection, test a classical-only TLS client on the same hop.</p>
 <h3 id="meshes-inspect-the-samples-without-a-cluster">Inspect the samples without a cluster</h3>
-<p>Install <a href="https://go.dev/doc/install">Go 1.26 or newer</a> and run this from
+<p>Install <a href="https://go.dev/doc/install">Go 1.27.5 or newer</a> and run this from
 the repository root. The command works unchanged in Bash, zsh and PowerShell.
 Go may fetch dependencies on the first run. Reading an existing file
 requires neither Kubernetes access nor the PowerShell test runner.</p>

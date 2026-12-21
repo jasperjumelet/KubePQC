@@ -32,7 +32,8 @@ resource Service kubepqc-dashboard
 resource ServiceAccount kubepqc-dashboard
 contains 'kind: ClusterRole'
 contains 'kind: ClusterRoleBinding'
-contains 'namespace: inspection'
+contains $'name: kubepqc-dashboard\n  namespace: inspection'
+contains 'runAsGroup: 65532'
 absent 'kind: Role'
 resource NetworkPolicy kubepqc-dashboard
 contains 'serviceAccountName: kubepqc-dashboard'

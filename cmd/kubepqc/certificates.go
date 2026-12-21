@@ -78,35 +78,6 @@ func (f *finding) markCertificateIssues(incomplete bool) {
 	}
 }
 
-func verifyPeerChain(certs []*x509.Certificate, serverName string) ([]*x509.Certificate, error) {
-	if len(certs) == 0 {
-		return nil, fmt.Errorf("no peer certificates presented")
-	}
-	intermediates := x509.NewCertPool()
-	for _, cert := range certs[1:] {
-		intermediates.AddCert(cert)
-	}
-	roots := trustedRoots
-	if roots == nil {
-		sysPool, err := x509.SystemCertPool()
-		if err == nil && sysPool != nil {
-			roots = sysPool
-		}
-	}
-	chains, err := certs[0].Verify(x509.VerifyOptions{
-		DNSName:       serverName,
-		Roots:         roots,
-		Intermediates: intermediates,
-	})
-	if err == nil && len(chains) == 0 {
-		return nil, fmt.Errorf("no trusted path")
-	}
-	if err != nil {
-		return nil, err
-	}
-	return chains[0], nil
-}
-
 func assessLiveCertificateChain(entries []certinventory.ChainEntry, verifiedChain []*x509.Certificate, validationErr error) assessment.CertificateChainAssessment {
 	input := assessment.CertificateChainInput{
 		Certificates:    entries,

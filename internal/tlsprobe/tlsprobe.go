@@ -4,6 +4,7 @@ package tlsprobe
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net"
 	"time"
@@ -25,21 +26,64 @@ func HybridName(c tls.CurveID) string {
 	return ""
 }
 
-// Inspect closes the connection before starting any further handshake.
-// Verification is performed independently on the returned peer chain.
-func Inspect(ctx context.Context, address, name string, timeout time.Duration, minVersion, maxVersion uint16, groups []tls.CurveID) (tls.ConnectionState, error) {
+// Inspector checks each peer against Roots, or the system roots when nil.
+type Inspector struct {
+	Roots *x509.CertPool
+}
+
+// Observation separates a completed handshake from peer authentication.
+// Only VerifiedChain can supply a trust anchor.
+type Observation struct {
+	tls.ConnectionState
+	VerifiedChain     []*x509.Certificate
+	VerificationError error
+}
+
+// Inspect never exposes the connection or sends application data. A peer with
+// a bad certificate is still inventory, so collect the verification result
+// during the handshake without treating a trust failure as a rejected KEX.
+func (i Inspector) Inspect(ctx context.Context, address, name string, timeout time.Duration, minVersion, maxVersion uint16, groups []tls.CurveID) (Observation, error) {
+	if name == "" {
+		return Observation{}, errors.New("TLS verification requires a server name")
+	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	dialer := tls.Dialer{Config: &tls.Config{
+	var result Observation
+	verificationConfig := &tls.Config{
 		ServerName: name, MinVersion: minVersion, MaxVersion: maxVersion, CurvePreferences: groups,
-		InsecureSkipVerify: true, // #nosec G402 -- inspection only. No application data is exchanged.
-	}}
+		// Replace Go's fail-fast check with the same chain and hostname checks
+		// below. Returning a connection from this probe would be unsafe.
+		InsecureSkipVerify: true,
+		VerifyConnection: func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 {
+				return errors.New("TLS missing certificate")
+			}
+			intermediates := x509.NewCertPool()
+			for _, cert := range state.PeerCertificates[1:] {
+				intermediates.AddCert(cert)
+			}
+			chains, err := state.PeerCertificates[0].Verify(x509.VerifyOptions{
+				DNSName: name, Roots: i.Roots, Intermediates: intermediates,
+			})
+			if err != nil {
+				result.VerificationError = err
+			} else {
+				result.VerifiedChain = chains[0]
+			}
+			return nil
+		},
+	}
+	dialer := tls.Dialer{Config: verificationConfig}
 	c, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
-		return tls.ConnectionState{}, err
+		return Observation{}, err
 	}
 	defer c.Close()
-	return c.(*tls.Conn).ConnectionState(), nil
+	if len(result.VerifiedChain) == 0 && result.VerificationError == nil {
+		return Observation{}, errors.New("missing TLS verification result")
+	}
+	result.ConnectionState = c.(*tls.Conn).ConnectionState()
+	return result, nil
 }
 
 // Result is true for acceptance, false only for an explicit TLS rejection
@@ -66,9 +110,9 @@ type Capabilities struct {
 	HybridGroup              string
 }
 
-func Measure(ctx context.Context, address, name string, timeout time.Duration) Capabilities {
-	probe := func(version uint16, groups ...tls.CurveID) (tls.ConnectionState, *bool) {
-		state, err := Inspect(ctx, address, name, timeout, version, version, groups)
+func (i Inspector) Measure(ctx context.Context, address, name string, timeout time.Duration) Capabilities {
+	probe := func(version uint16, groups ...tls.CurveID) (Observation, *bool) {
+		state, err := i.Inspect(ctx, address, name, timeout, version, version, groups)
 		return state, Result(err)
 	}
 	state, hybrid := probe(tls.VersionTLS13, tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024)

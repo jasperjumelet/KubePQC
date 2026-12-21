@@ -37,6 +37,23 @@ func TestNoEmptyKeysInEndpointOnlyReports(t *testing.T) {
 	}
 }
 
+func TestDashboardHealthcheck(t *testing.T) {
+	server := httptest.NewServer((&dashboard{}).handler())
+	defer server.Close()
+	if !dashboardHealthy(server.URL) {
+		t.Fatal("live dashboard failed healthcheck")
+	}
+	redirect := httptest.NewServer(http.RedirectHandler(server.URL+"/healthz", http.StatusFound))
+	defer redirect.Close()
+	if dashboardHealthy(redirect.URL) {
+		t.Fatal("followed a healthcheck redirect")
+	}
+	server.Close()
+	if dashboardHealthy(server.URL) {
+		t.Fatal("reported a stopped dashboard as healthy")
+	}
+}
+
 func TestDashboardAPI(t *testing.T) {
 	d := &dashboard{}
 	handler := d.handler()

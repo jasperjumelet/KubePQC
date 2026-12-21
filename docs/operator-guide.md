@@ -17,10 +17,11 @@ namespaces**. The scanner uses a read-only ClusterRole and ClusterRoleBinding.
 Secret inventory, audit writes and [PostgreSQL history](storage.md) are off.
 Ingress hosts can resolve outside the cluster.
 
-Choose one method. To run the dashboard in another existing namespace,
-add the same `-n payments` to both commands. This sets where the dashboard
-runs. To narrow discovery, set `rbac.clusterWide=false` for the release
-namespace or specify `scanner.namespace=payments`.
+Choose one method. Both install the dashboard in a dedicated namespace.
+If you cannot create namespaces, choose an existing one and omit
+`--create-namespace`. To narrow discovery, set
+`rbac.clusterWide=false` for the release namespace or specify
+`scanner.namespace=payments`.
 
 Both methods use `kubepqc-dashboard` for the Service and Deployment by
 default, regardless of the release name. Fresh installs require permission
@@ -30,8 +31,8 @@ cluster-wide. Helm creates no policies.
 ### Install from GHCR using OCI
 
 ```sh
-helm install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc --version 0.4.1 --wait
-kubectl port-forward service/kubepqc-dashboard 8080:8080
+helm install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc --version 0.4.1 --namespace kubepqc-system --create-namespace --wait
+kubectl port-forward service/kubepqc-dashboard 8080:8080 -n kubepqc-system
 ```
 
 ### Install from this repository
@@ -39,8 +40,8 @@ kubectl port-forward service/kubepqc-dashboard 8080:8080
 Run these commands from the [repository root](https://github.com/jasperjumelet/KubePQC).
 
 ```sh
-helm install kubepqc ./charts/kubepqc --wait
-kubectl port-forward service/kubepqc-dashboard 8080:8080
+helm install kubepqc ./charts/kubepqc --namespace kubepqc-system --create-namespace --wait
+kubectl port-forward service/kubepqc-dashboard 8080:8080 -n kubepqc-system
 ```
 
 ### Open the dashboard
@@ -354,11 +355,11 @@ for an equivalent limited scan.
 
 ### Check the release
 
-If you installed with `-n`, use the same namespace flag for each command.
+Use your actual release namespace in place of `kubepqc-system` throughout.
 
 ```sh
-helm status kubepqc
-kubectl get pods -l app.kubernetes.io/instance=kubepqc
+helm status kubepqc -n kubepqc-system
+kubectl get pods -n kubepqc-system -l app.kubernetes.io/instance=kubepqc
 ```
 
 The dashboard also serves `/api/report`, `/api/history`, `/api/history/{id}`,
@@ -400,13 +401,13 @@ Before upgrading, check the following settings.
   an empty volume. See [storage and recovery](storage.md#operation).
 
 For an install made with the defaults in this checkout, upgrade from the
-repository root with `helm upgrade kubepqc ./charts/kubepqc`. Include your
+repository root with `helm upgrade kubepqc ./charts/kubepqc -n kubepqc-system`. Include your
 original values file if you customized the install.
 
 To remove the release, stop forwarding with Ctrl+C and run
 
 ```sh
-helm uninstall kubepqc
+helm uninstall kubepqc -n kubepqc-system
 ```
 
 Helm removes the dashboard and its permissions. The CRD, audit policies

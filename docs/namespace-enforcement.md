@@ -115,7 +115,7 @@ admission:
   policies:
     - namespace: pqc-enforced
       images:
-        - registry.example.com/tls-demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        - ghcr.io/jasperjumelet/kubepqc-tls-demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
       args: ["--hybrid-required"]
       tlsSecret: tutorial-tls
 ```

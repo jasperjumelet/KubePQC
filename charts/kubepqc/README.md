@@ -13,11 +13,13 @@ only the latest report in memory.
 Use Helm 3.8+ and kubectl from the repository root. The installer needs
 permission to create the ClusterRole and ClusterRoleBinding and register
 the policy type (`create` on `apiextensions.k8s.io/customresourcedefinitions`).
-The scanner needs no CRD management permissions.
+The scanner needs no CRD management permissions. The example creates a
+dedicated namespace. For an existing namespace, omit `--create-namespace`
+and use that namespace in both commands.
 
 ```sh
-helm install kubepqc ./charts/kubepqc --wait
-kubectl port-forward service/kubepqc-dashboard 8080:8080
+helm install kubepqc ./charts/kubepqc --namespace kubepqc-system --create-namespace --wait
+kubectl port-forward service/kubepqc-dashboard 8080:8080 -n kubepqc-system
 ```
 
 The Service and Deployment default to `kubepqc-dashboard` even with a

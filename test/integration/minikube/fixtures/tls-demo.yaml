@@ -1,19 +1,4 @@
-# Test-only endpoint. Create tls-demo-server before applying this fixture.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: tls-demo-nginx
-  namespace: kubepqc-system
-data:
-  default.conf: |
-    server {
-      listen 8443 ssl;
-      server_name tls-demo.kubepqc-system.svc.cluster.local;
-      ssl_certificate /etc/tls/tls.crt;
-      ssl_certificate_key /etc/tls/tls.key;
-      location / { default_type text/plain; return 200 "KubePQC TLS demo\n"; }
-    }
----
+# Test-only endpoint. Use the same local demo build as the hybrid fixture.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,9 +14,16 @@ spec:
       labels:
         app.kubernetes.io/name: tls-demo
     spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
       containers:
-        - name: nginx
-          image: nginxinc/nginx-unprivileged:1.27-alpine
+        - name: server
+          image: kubepqc:hybrid-demo
+          imagePullPolicy: Never
+          command: ["/kubepqc-tls-demo"]
+          args: ["--classical-only"]
           ports:
             - name: https
               containerPort: 8443
@@ -39,13 +31,12 @@ spec:
             - name: tls
               mountPath: /etc/tls
               readOnly: true
-            - name: nginx-config
-              mountPath: /etc/nginx/conf.d/default.conf
-              subPath: default.conf
-              readOnly: true
-            - name: tmp
-              mountPath: /tmp
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
           securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
             allowPrivilegeEscalation: false
             capabilities:
               drop: ["ALL"]
@@ -55,11 +46,6 @@ spec:
         - name: tls
           secret:
             secretName: tls-demo-server
-        - name: nginx-config
-          configMap:
-            name: tls-demo-nginx
-        - name: tmp
-          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
