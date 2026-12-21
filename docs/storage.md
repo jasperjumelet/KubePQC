@@ -47,7 +47,7 @@ history:
 The following example saves reports for all namespaces.
 
 ```sh
-helm install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc --version 0.4.1 -f history.yaml
+helm install kubepqc oci://ghcr.io/jasperjumelet/charts/kubepqc --version 0.4.2 -f history.yaml
 ```
 
 For the repository chart, use `helm install kubepqc ./charts/kubepqc -f history.yaml`

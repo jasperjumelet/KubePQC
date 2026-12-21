@@ -46,7 +46,7 @@
 <a href="#meshes"><svg class="icon mesh" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM8 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm14 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM6.5 15 10.5 8M13.5 8l4 7M8 18h8"/></svg>Service meshes</a>
 <a href="#history"><svg class="icon history" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6m3-3v5l3 2"/></svg>Scan history</a>
 <a href="#evidence"><svg class="icon layers" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></svg>Evidence model</a></nav>
-      <div class="version"><svg class="icon branch" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12m12-6c0 6-4 9-9 9m0 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/></svg> <span>Source v0.4.1</span><a href="https://github.com/jasperjumelet/KubePQC/releases" aria-label="View releases"><svg class="icon external" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 18 6M7 6h11v11"/></svg></a></div>
+      <div class="version"><svg class="icon branch" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12m12-6c0 6-4 9-9 9m0 0a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z"/></svg> <span>Source v0.4.2</span><a href="https://github.com/jasperjumelet/KubePQC/releases" aria-label="View releases"><svg class="icon external" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 18 6M7 6h11v11"/></svg></a></div>
     </aside>
     <main id="content" tabindex="-1">
       <article id="overview" data-title="Overview">
@@ -110,7 +110,7 @@
 <h2 id="get-started-install">Install</h2>
 <ol>
 <li><p>Install the published chart. The <code>--wait</code> flag holds the command until the dashboard Pod is ready.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>--namespace<span class="w"> </span>kubepqc-system<span class="w"> </span>--create-namespace<span class="w"> </span>--wait</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.2<span class="w"> </span>--namespace<span class="w"> </span>kubepqc-system<span class="w"> </span>--create-namespace<span class="w"> </span>--wait</code></pre></div>
 <p>This installs the dashboard in a dedicated namespace. If you cannot create namespaces, omit <code>--create-namespace</code> and replace <code>kubepqc-system</code> with an existing namespace throughout this guide.</p>
 </li>
 <li><p>Check that the dashboard Pod is running.</p>
@@ -189,7 +189,7 @@ default, regardless of the release name. Fresh installs require permission
 to register the <a href="#policies-2-audit-live-paths">policy CRD</a>
 cluster-wide. Helm creates no policies.</p>
 <h2 id="installation-install-from-ghcr-using-oci">Install from GHCR using OCI</h2>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>--namespace<span class="w"> </span>kubepqc-system<span class="w"> </span>--create-namespace<span class="w"> </span>--wait
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.2<span class="w"> </span>--namespace<span class="w"> </span>kubepqc-system<span class="w"> </span>--create-namespace<span class="w"> </span>--wait
 kubectl<span class="w"> </span>port-forward<span class="w"> </span>service/kubepqc-dashboard<span class="w"> </span><span class="m">8080</span>:8080<span class="w"> </span>-n<span class="w"> </span>kubepqc-system</code></pre></div>
 <h2 id="installation-install-from-this-repository">Install from this repository</h2>
 <p>Run these commands from the <a href="https://github.com/jasperjumelet/KubePQC">repository root</a>.</p>
@@ -438,7 +438,7 @@ cover the offers tested. Certificate signatures and trust remain separate.</p>
 <div class="reading">
 <div class="eyebrow"><svg class="icon sliders" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h4m4 0h8M8 4h4v4H8zM4 12h10m4 0h2m-6-2h4v4h-4zM4 18h2m4 0h10m-14-2h4v4H6z"/></svg> Guides</div><h1>Helm values</h1>
 <p>To inspect the <a href="#installation-install-from-ghcr-using-oci">published OCI chart</a>, run</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>show<span class="w"> </span>values<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>show<span class="w"> </span>values<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.2</code></pre></div>
 <p>For the <a href="https://github.com/jasperjumelet/KubePQC/blob/main/charts/kubepqc/values.yaml">repository chart</a> described below,
 use <code>helm show values ./charts/kubepqc</code> from the repository root. Keep
 credentials and private keys out of Helm values.</p>
@@ -1208,7 +1208,7 @@ out of Helm values, command-line arguments and checked-in manifests.</p>
 <span class="w">  </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
 <span class="w">  </span><span class="nt">existingSecret</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kubepqc-db</span></code></pre></div>
 <p>The following example saves reports for all namespaces.</p>
-<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.1<span class="w"> </span>-f<span class="w"> </span>history.yaml</code></pre></div>
+<div class="commands"><pre data-lang="sh"><code class="language-sh">helm<span class="w"> </span>install<span class="w"> </span>kubepqc<span class="w"> </span>oci://ghcr.io/jasperjumelet/charts/kubepqc<span class="w"> </span>--version<span class="w"> </span><span class="m">0</span>.4.2<span class="w"> </span>-f<span class="w"> </span>history.yaml</code></pre></div>
 <p>For the repository chart, use <code>helm install kubepqc ./charts/kubepqc -f history.yaml</code>
 from the repository root instead.</p>
 <p>For an <a href="#troubleshooting-upgrade-or-remove-the-release">existing release</a>,

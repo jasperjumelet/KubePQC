@@ -6,7 +6,7 @@
 # For a local Minikube installation after loading the development image.
 image:
   repository: kubepqc
-  tag: local-0.4.1-dev
+  tag: local-0.4.2-dev
   pullPolicy: Never
 rbac:
   clusterWide: true
